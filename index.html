@@ -1,0 +1,1482 @@
+<!doctype html>
+<!--
+  ADHÉRENTS & COTISATIONS DEMO — gestion des adhérents et des cotisations
+  d'une association. Version de démonstration : données fictives uniquement.
+  Version 1.0 — 01/12/2026 : refonte d'AssoPilot, limitée aux modules
+  Adhérents, Cotisations et Tarifs, sur la structure et le design de
+  « Bénévoles et Missions » (bandeau, tuiles, onglets-boutons, tableaux
+  triables, vue cartes, fenêtres déplaçables, impression de la sélection).
+  Copyright (C) 2026  JLApplis (contact@jlapplis.fr)
+
+  Fichier unique (HTML + JavaScript), sans serveur : les données sont
+  enregistrées dans le navigateur (localStorage) de l'ordinateur utilisé.
+  Pour les transmettre, utiliser l'onglet Données (export / import JSON).
+
+  Repris d'AssoPilot : fiches adhérents, cotisations, tarifs par type et
+  par année, mention RGPD paramétrable, exports CSV, données de démo.
+  Corrigé par rapport à AssoPilot :
+   - textes saisis échappés avant affichage (un nom contenant du code HTML
+     ne s'exécute plus) ;
+   - badge « Espèces » qui utilisait une couleur inexistante ;
+   - la modification d'une cotisation ne retrie plus la liste des
+     adhérents en mémoire ;
+   - date du jour en heure locale (et non UTC).
+  Ajouté : rappel d'export à la fermeture si des données ont changé
+  depuis le dernier export ; avertissement si une cotisation existe déjà
+  pour le même adhérent et la même année.
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  (at your option) any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+-->
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Adhérents &amp; Cotisations DEMO</title>
+<style>
+  :root{
+    --bg:#f8f7f4;
+    --surface:#ffffff;
+    --surface-2:#f1efe8;
+    --ink:#2c2c2a;
+    --ink-soft:#5f5e5a;
+    --ink-faint:#8f8d85;
+    --line:#d3d1c7;
+    --accent:#378ade;
+    --accent-deep:#27639f;
+    --accent-ink:#ffffff;
+    --accent-soft:#e6f1fb;
+    --accent-soft-ink:#183e63;
+    --success:#1d9e75;
+    --success-soft:#e1f5ee;
+    --success-soft-ink:#085041;
+    --warm:#ba7517;
+    --warm-soft:#faeeda;
+    --warm-soft-ink:#7a5210;
+    --danger:#a32d2d;
+    --danger-soft:#fcebeb;
+    --radius:10px;
+    --radius-sm:6px;
+    --shadow:0 2px 8px rgba(0,0,0,.08);
+    --shadow-sm:0 1px 4px rgba(0,0,0,.06);
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{background:var(--bg);color:var(--ink);font-family:"Work Sans",system-ui,sans-serif;font-size:15px;line-height:1.45;}
+  h1,h2,h3{font-family:"Fraunces",Georgia,serif;font-weight:600;margin:0;}
+  button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit;}
+  button{cursor:pointer;}
+  :focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
+  @media (prefers-reduced-motion: reduce){*{animation-duration:.001ms !important;transition-duration:.001ms !important;}}
+
+  .shell{max-width:1280px;margin:0 auto;padding:0 16px 72px;}
+
+  /* Bandeau */
+  .hero-wrap{background:var(--accent-deep);color:#fff;}
+  .hero-inner{max-width:1280px;margin:0 auto;padding:22px 16px 26px;position:relative;}
+  .eyebrow{font-size:.78rem;letter-spacing:.06em;text-transform:uppercase;color:rgba(255,255,255,.75);font-weight:700;}
+  .title{font-size:clamp(1.7rem,4vw,2.6rem);font-weight:700;text-transform:uppercase;letter-spacing:.01em;color:#fff;}
+  .subtitle{color:rgba(255,255,255,.82);max-width:60ch;margin-top:8px;font-size:.92rem;}
+  .status-line{margin-top:14px;font-size:.85rem;color:rgba(255,255,255,.8);display:flex;align-items:center;gap:8px;}
+  .status-dot{width:8px;height:8px;border-radius:50%;background:var(--warm);flex:none;}
+  .status-dot.ok{background:var(--success);}
+
+  /* Encart « Version de démonstration » sous le bandeau (même présentation
+     qu'Événements & Inscriptions DEMO). */
+  .demo-bandeau{background:#fff3cd;border-bottom:2px solid #f5d77a;color:#5c4a12;text-align:center;padding:12px 16px 14px;font-size:.95rem;line-height:1.6;}
+  .demo-bandeau strong{color:#5c3d00;}
+  .demo-bandeau .demo-actions{display:flex;justify-content:center;gap:12px;flex-wrap:wrap;margin-top:6px;}
+  .demo-bandeau .btn{background:#f6f6f6;color:var(--ink);border-color:#9a9a9a;font-weight:500;}
+
+  .error-text{color:var(--danger);font-size:.82rem;}
+  .msg-error{color:var(--danger);font-size:.85rem;}
+  .msg-ok{color:var(--success-soft-ink);font-size:.85rem;}
+
+  /* Tuiles */
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:8px;margin-top:20px;}
+  .stat{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:9px 11px;box-shadow:var(--shadow-sm);border-left:3px solid var(--accent);}
+  .stat-clic{cursor:pointer;}
+  .stat-clic:hover,.stat-clic:focus-visible{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);outline:none;}
+  .stat-alerte{background:var(--warm-soft);border-left-color:var(--warm);}
+  .stat-alerte .stat-value{color:#8a4b0a;}
+  .stat-alerte .stat-label{color:var(--warm-soft-ink);}
+  .stat-value{font-family:"Fraunces",serif;font-size:1.4rem;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);}
+  .stat-label{color:var(--ink-soft);font-size:.68rem;margin-top:1px;line-height:1.25;}
+  .stat-info{cursor:help;font-size:.8rem;color:var(--accent);}
+  .bandeau-alerte{background:var(--warm-soft);color:var(--warm-soft-ink);border:1px solid var(--warm);border-radius:8px;padding:6px 10px;font-size:.85rem;font-weight:600;margin:8px 0;}
+  .bandeau-rgpd{background:var(--warm-soft);color:var(--warm-soft-ink);border:1px solid var(--warm);border-radius:8px;padding:8px 12px;font-size:.8rem;line-height:1.6;margin:0 0 16px;}
+
+  /* Onglets-boutons : bleu, orange pour Paramètres et Données */
+  .tabs{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px;padding-bottom:16px;border-bottom:1px solid var(--line);}
+  .tab{border-radius:var(--radius-sm);border:1px solid transparent;padding:11px 18px;font-weight:700;font-size:1rem;white-space:nowrap;background:var(--accent);color:var(--accent-ink);box-shadow:var(--shadow-sm);}
+  .tab:hover{filter:brightness(1.06);}
+  .tab[data-tab="parametres"],.tab[data-tab="donnees"]{background:var(--warm);}
+  .tab[aria-selected="true"]{box-shadow:inset 0 0 0 3px rgba(0,0,0,.3);}
+
+  .panel{padding-top:20px;}
+  .toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px;}
+  .toolbar h2{font-size:1.25rem;}
+  .toolbar-meta{color:var(--ink-soft);font-size:.86rem;}
+  .toolbar-boutons{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+
+  /* Boutons */
+  .btn{border-radius:var(--radius-sm);padding:9px 16px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-weight:600;font-size:.88rem;display:inline-flex;align-items:center;gap:6px;}
+  .btn:hover{border-color:var(--ink-faint);}
+  .btn:disabled{opacity:.5;cursor:not-allowed;}
+  .btn-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);}
+  .btn-primary:hover{filter:brightness(1.05);}
+  .btn-danger{background:var(--danger);border-color:var(--danger);color:#fff;}
+  .btn-danger:hover{filter:brightness(1.05);}
+  .btn-ghost{background:none;border-color:transparent;color:var(--ink-soft);padding:8px 10px;}
+  .btn-danger-ghost{background:none;border:1px solid transparent;border-radius:var(--radius-sm);color:var(--danger);padding:6px 8px;font-size:.82rem;font-weight:600;}
+  .btn-sm{padding:6px 12px;font-size:.82rem;}
+  .btn-badge{border-radius:999px;border-color:transparent;font-weight:700;}
+  .badge-imprimer{background:var(--accent-soft);color:var(--accent-soft-ink);}
+  .badge-imprimer:hover{background:var(--accent);color:var(--accent-ink);}
+  .badge-vider{background:var(--warm-soft);color:var(--warm-soft-ink);}
+  .badge-vider:hover{background:var(--warm);color:#fff;}
+  .badge-vue{background:var(--success-soft);color:var(--success-soft-ink);}
+  .badge-vue:hover{background:var(--success);color:#fff;}
+  .badge-cotiser{background:var(--success-soft);color:var(--success-soft-ink);}
+  .badge-cotiser:hover{background:var(--success);color:#fff;}
+  .badge-supprimer{background:var(--danger-soft);color:var(--danger);}
+  .badge-supprimer:hover{background:var(--danger);color:#fff;}
+  .badge-neutre{background:var(--surface-2);color:var(--ink-soft);}
+  .badge-neutre:hover{background:var(--line);}
+
+  /* Formulaires */
+  .form{background:var(--surface-2);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:18px;}
+  .field-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;}
+  .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;}
+  .field label{font-size:.82rem;font-weight:600;color:var(--ink-soft);}
+  .field input,.field select,.field textarea{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-sm);padding:9px 10px;}
+  .field textarea{resize:vertical;min-height:62px;}
+  .form-actions{display:flex;gap:10px;margin-top:6px;align-items:center;flex-wrap:wrap;}
+  .form-hint{color:var(--ink-faint);font-size:.8rem;}
+  .field.champ-colore label{color:var(--fc);font-weight:700;}
+  .field.champ-colore input,.field.champ-colore select,.field.champ-colore textarea{border:2px solid var(--fc);background:var(--fc-soft);}
+  .field.champ-colore input:focus,.field.champ-colore select:focus,.field.champ-colore textarea:focus{outline:2px solid var(--fc);outline-offset:1px;}
+  .filtres{display:flex;gap:14px;flex-wrap:wrap;}
+
+  /* Fenêtres (modales), déplaçables par leur barre de titre */
+  .modal-backdrop{position:fixed;inset:0;background:rgba(44,44,42,.55);display:flex;align-items:flex-start;justify-content:center;padding:5vh 16px;overflow-y:auto;z-index:100;}
+  .modal-box{background:var(--surface);border-radius:var(--radius);box-shadow:0 16px 48px rgba(0,0,0,.28);max-width:760px;width:100%;margin:auto;overflow:hidden;}
+  .modal-box.etroite{max-width:460px;}
+  .modal-box .form{margin:20px 24px 24px;}
+  .modal-box-head{display:flex;justify-content:space-between;align-items:center;background:var(--accent-deep);color:#fff;padding:16px 24px;cursor:move;user-select:none;-webkit-user-select:none;touch-action:none;}
+  .modal-box-head.vert{background:var(--success-soft-ink);}
+  .modal-box-head h3{margin:0;font-family:"Fraunces",Georgia,serif;font-size:1.3rem;}
+  .modal-close{background:rgba(255,255,255,.16);border:1px solid #000;font-size:1.05rem;line-height:1;color:#fff;cursor:pointer;padding:7px 11px;border-radius:999px;}
+  .modal-close:hover{background:rgba(255,255,255,.32);}
+  .modal-section{border-top:1px solid var(--line);margin-top:16px;padding-top:14px;}
+  .modal-section-titre{font-size:.78rem;font-weight:700;letter-spacing:.03em;color:var(--accent-deep);text-transform:uppercase;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+  .compteur-lignes{display:inline-flex;align-items:center;padding:4px 12px;border:1px solid #2c2c2a;border-radius:999px;font-size:.85rem;font-weight:600;background:var(--surface);white-space:nowrap;}
+
+  /* Cartes */
+  .card-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:14px;}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:10px;}
+  .fiche-nom{font-family:"Fraunces",serif;font-size:1.08rem;font-weight:600;}
+  .fiche-contact{color:var(--ink-soft);font-size:.84rem;}
+  .card-footrow{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:auto;font-size:.82rem;color:var(--ink-soft);flex-wrap:wrap;}
+  .badge-inactif{color:var(--danger);font-size:.8rem;}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;}
+  .tag{display:inline-flex;align-items:center;gap:5px;background:var(--accent-soft);color:var(--accent-soft-ink);border-radius:999px;padding:4px 10px;font-size:.76rem;font-weight:600;white-space:nowrap;}
+  .tag .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .statut-tag{display:inline-flex;align-items:center;border-radius:999px;padding:4px 10px;font-size:.76rem;font-weight:600;white-space:nowrap;}
+  .statut-accent{background:var(--accent-soft);color:var(--accent-soft-ink);}
+  .statut-warm{background:var(--warm-soft);color:var(--warm-soft-ink);}
+  .statut-success{background:var(--success-soft);color:var(--success-soft-ink);}
+  .statut-danger{background:var(--danger-soft);color:var(--danger);}
+  .montant-badge{font-variant-numeric:tabular-nums;font-size:.78rem;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--accent-soft);color:var(--accent-soft-ink);white-space:nowrap;}
+  .badge-voir{display:inline-flex;align-items:center;gap:4px;background:var(--accent);color:var(--accent-ink);border:1px solid #000;border-radius:999px;padding:3px 11px;font-size:.74rem;font-weight:700;white-space:nowrap;cursor:pointer;flex-shrink:0;}
+  .badge-voir:hover,.badge-voir:focus-visible{background:var(--accent-deep);outline:none;}
+  .historique-liste{margin:0;padding-left:0;list-style:none;font-size:.86rem;color:var(--ink-soft);max-height:220px;overflow-y:auto;}
+  .historique-liste li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:5px;}
+  .historique-resume{font-size:.8rem;color:var(--ink-soft);margin-bottom:6px;}
+
+  /* Tableaux */
+  .heures-table{width:100%;border-collapse:collapse;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;}
+  .heures-table th,.heures-table td{padding:10px 14px;text-align:left;border-bottom:1px solid var(--line);font-size:.9rem;}
+  .heures-table th{background:var(--surface-2);color:var(--ink-soft);font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;}
+  .heures-table th.num,.heures-table td.num{font-variant-numeric:tabular-nums;text-align:right;}
+  .heures-table tr:last-child td{border-bottom:none;}
+  .heures-table tbody tr:nth-child(odd) td{background:var(--surface);}
+  .heures-table tbody tr:nth-child(even) td{background:var(--accent-soft);}
+  .th-tri{background:none;border:none;padding:0;margin:0;font:inherit;text-transform:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px;}
+  .th-tri:hover{color:var(--accent-deep);}
+  .th-tri.active{color:var(--accent-deep);font-weight:700;}
+  .th-tri .tri-arrow{font-size:.7em;}
+  .table-scroll{overflow-x:auto;}
+  .ligne-clic{cursor:pointer;}
+  .col-select{width:36px;text-align:center;}
+  .cellule-remarque{font-size:.8rem;color:var(--ink-soft);}
+
+  .list-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);margin-bottom:8px;}
+  .empty-state{color:var(--ink-faint);font-size:.9rem;padding:30px 10px;text-align:center;border:1px dashed var(--line);border-radius:var(--radius);}
+  .footer{margin-top:44px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink-faint);font-size:.8rem;}
+  [hidden]{display:none !important;}
+
+  /* Impression : #impression est construit en JS juste avant window.print() */
+  #impression{display:none;}
+  #impression .impression-entete{display:flex;justify-content:space-between;align-items:flex-start;}
+  #impression .impression-titre-app{font-family:"Fraunces",serif;font-weight:700;font-size:1.5rem;color:var(--accent-deep);}
+  #impression .impression-titre-app .impression-logo{margin-right:6px;font-family:initial;}
+  #impression .impression-soustitre{color:var(--ink-soft);font-size:.82rem;margin-top:2px;}
+  #impression .impression-date{font-size:.9rem;color:var(--ink-soft);white-space:nowrap;}
+  #impression .impression-trait{height:3px;background:var(--accent-deep);margin:10px 0 18px;border:none;}
+  #impression h2{margin:0 0 12px;font-size:1.25rem;font-weight:700;color:var(--accent-deep);}
+  #impression table{width:100%;border-collapse:collapse;font-size:.83rem;}
+  #impression thead th{background:#f4f2ee;color:var(--ink-faint);text-transform:uppercase;font-size:.68rem;letter-spacing:.03em;text-align:left;padding:7px 10px;border-bottom:2px solid #ddd;}
+  #impression tbody td{padding:7px 10px;border-bottom:1px solid #eee;text-align:left;}
+  #impression tbody td.impression-col-principale{font-weight:700;color:var(--ink);}
+  #impression .impression-alerte{color:var(--danger);font-weight:700;white-space:nowrap;}
+  #impression .impression-total{margin-top:10px;font-weight:700;font-size:.9rem;text-align:right;}
+  #impression .impression-vide{color:var(--ink-faint);font-style:italic;font-size:.85rem;}
+  #impression .impression-pied{display:flex;justify-content:space-between;align-items:flex-end;margin-top:24px;padding-top:10px;border-top:1px solid #ddd;font-size:.78rem;color:var(--ink-soft);}
+  .impression-sous-titre{margin:22px 0 10px;font-size:1.05rem;font-weight:700;color:var(--accent-deep);padding-bottom:6px;border-bottom:2px solid var(--accent-deep);}
+  @media print{
+    body{background:#fff;}
+    body *{visibility:hidden;}
+    #impression,#impression *{visibility:visible;}
+    #impression{display:block;position:absolute;top:0;left:0;width:100%;padding:20px 24px;background:#fff;}
+  }
+
+  @media (max-width: 640px){
+    .card-grid{gap:10px;}
+    .card{padding:12px;gap:6px;}
+    .tag,.montant-badge{padding:3px 8px;font-size:.72rem;}
+  }
+
+  /* Contour noir fin sur tous les vrais boutons cliquables (comme dans
+     Bénévoles et Missions), aucun contour sur un bouton désactivé. */
+  .btn,.btn-danger-ghost{border-color:#000;}
+  .btn:disabled,.btn-danger-ghost:disabled,.badge-voir:disabled,.modal-close:disabled{border-color:transparent;}
+</style>
+</head>
+<body>
+
+<div class="hero-wrap">
+  <div class="hero-inner">
+    <h1 class="title">Adhérents &amp; Cotisations DEMO 1.0</h1>
+    <p class="subtitle">Tenez à jour la liste des adhérents, enregistrez leurs cotisations et repérez d'un coup d'œil qui n'a pas encore réglé l'année en cours.</p>
+    <div class="status-line"><span class="status-dot" id="status-dot"></span><span id="status-text"></span></div>
+  </div>
+</div>
+
+<div class="demo-bandeau">
+  <div><strong>VERSION DE DÉMONSTRATION</strong> — données fictives, enregistrées uniquement dans ce navigateur. Rien n'est envoyé sur Internet.</div>
+  <div>Pour essayer : cliquez sur une ligne du tableau pour ouvrir la fiche d'un adhérent, sur « + Enregistrer une cotisation » pour saisir un paiement, ou sur une tuile pour filtrer la liste.</div>
+  <div class="demo-actions"><button type="button" class="btn" data-action="recharger-demo">Remettre les données de démo</button></div>
+</div>
+
+<div class="shell">
+  <div class="stats" id="stats"></div>
+
+  <div class="tabs" id="tabs-bar" role="tablist" aria-label="Sections">
+    <button class="tab" role="tab" data-tab="adherents" aria-selected="true">Adhérents</button>
+    <button class="tab" role="tab" data-tab="cotisations" aria-selected="false">Cotisations</button>
+    <button class="tab" role="tab" data-tab="parametres" aria-selected="false">Paramètres</button>
+    <button class="tab" role="tab" data-tab="donnees" aria-selected="false">Données</button>
+  </div>
+
+  <section class="panel" id="panel-adherents" role="tabpanel"></section>
+  <section class="panel" id="panel-cotisations" role="tabpanel" hidden></section>
+  <section class="panel" id="panel-parametres" role="tabpanel" hidden></section>
+  <section class="panel" id="panel-donnees" role="tabpanel" hidden></section>
+
+  <div class="footer" id="footer"></div>
+</div>
+
+<div id="impression"></div>
+<div id="modal-root"></div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ============================================================
+  // DONNÉES (localStorage)
+  // ============================================================
+  // Clé propre à la démo : elle ne partage jamais ses données avec une
+  // version réelle ouverte dans le même navigateur.
+  var CLE_STOCKAGE = "jlapplis-adherents-cotisations-demo";
+  var VERSION_APPLI = "1.0";
+  var MODES_PAIEMENT = ["Espèces","Chèque","Virement"];
+  var MODE_COULEUR = {"Espèces":"warm","Chèque":"accent","Virement":"success"};
+  var TYPES_PAR_DEFAUT = ["Actif","Bienfaiteur","Honneur"];
+  var TYPE_HUES = {"Actif":205,"Bienfaiteur":150,"Honneur":28};
+
+  var db = null;
+
+  function baseVide(){
+    return {
+      config: {nomAsso:"", emailRgpd:""},
+      adherents: [], cotisations: [], tarifs: [],
+      nextId: {adherents:1, cotisations:1, tarifs:1}
+    };
+  }
+
+  function normaliser(d){
+    var b = baseVide();
+    if(!d || typeof d !== "object") return b;
+    b.config.nomAsso = (d.config && d.config.nomAsso) || "";
+    b.config.emailRgpd = (d.config && d.config.emailRgpd) || "";
+    b.adherents = Array.isArray(d.adherents) ? d.adherents : [];
+    b.cotisations = Array.isArray(d.cotisations) ? d.cotisations : [];
+    b.tarifs = Array.isArray(d.tarifs) ? d.tarifs : [];
+    // nextId recalculé d'après les identifiants présents (un fichier importé
+    // incomplet ne doit jamais faire réutiliser un identifiant existant).
+    ["adherents","cotisations","tarifs"].forEach(function(t){
+      var max = b[t].reduce(function(m,x){ return Math.max(m, Number(x.id)||0); }, 0);
+      var annonce = d.nextId && Number(d.nextId[t]) || 1;
+      b.nextId[t] = Math.max(max + 1, annonce);
+    });
+    return b;
+  }
+
+  var stockageOk = true;
+  function chargerDB(){
+    var brut = null;
+    try{ brut = localStorage.getItem(CLE_STOCKAGE); }catch(e){ stockageOk = false; }
+    if(brut){
+      try{ db = normaliser(JSON.parse(brut)); return; }catch(e){ /* illisible : on repart de la démo */ }
+    }
+    db = donneesDemo();
+    enregistrerDB(true);
+  }
+
+  // Rappel d'export à la fermeture (comme A1 de Bénévoles et Missions) :
+  // mémorisé seulement pendant la session ouverte.
+  var modifieDepuisExport = false;
+  function enregistrerDB(sansMarquer){
+    try{ localStorage.setItem(CLE_STOCKAGE, JSON.stringify(db)); stockageOk = true; }
+    catch(e){ stockageOk = false; alert("Impossible d'enregistrer dans ce navigateur (stockage plein ou désactivé). Exportez vos données depuis l'onglet Données."); }
+    if(!sansMarquer) modifieDepuisExport = true;
+  }
+  window.addEventListener("beforeunload", function(e){
+    if(!modifieDepuisExport) return;
+    e.preventDefault();
+    e.returnValue = "";
+  });
+
+  function genId(t){ return db.nextId[t]++; }
+
+  function donneesDemo(){
+    var d = baseVide();
+    var y = new Date().getFullYear();
+    d.config = {nomAsso:"Association Les Amis de la Paix", emailRgpd:"president@lesamisdelapaix.example.fr"};
+    d.tarifs = [
+      {id:1,type:"Actif",annee:y-2,montant:20},{id:2,type:"Bienfaiteur",annee:y-2,montant:40},{id:3,type:"Honneur",annee:y-2,montant:0},
+      {id:4,type:"Actif",annee:y-1,montant:22},{id:5,type:"Bienfaiteur",annee:y-1,montant:45},{id:6,type:"Honneur",annee:y-1,montant:0},
+      {id:7,type:"Actif",annee:y,montant:25},{id:8,type:"Bienfaiteur",annee:y,montant:50},{id:9,type:"Honneur",annee:y,montant:0}
+    ];
+    d.adherents = [
+      {id:1,nom:"Dupont",prenom:"Marie",datenaissance:"1952-03-14",type:"Actif",telephone:"04 72 11 22 01",email:"marie.dupont@example.com",adresse:"12 rue de la Paix, Lyon",dateadhesion:"2021-01-10",actif:1,remarques:""},
+      {id:2,nom:"Bernard",prenom:"Jean",datenaissance:"1948-07-22",type:"Bienfaiteur",telephone:"04 72 11 22 02",email:"j.bernard@example.com",adresse:"5 avenue Foch, Lyon",dateadhesion:"2021-02-15",actif:1,remarques:""},
+      {id:3,nom:"Martin",prenom:"Suzanne",datenaissance:"1955-11-08",type:"Actif",telephone:"04 72 11 22 03",email:"",adresse:"8 place Bellecour, Lyon",dateadhesion:"2021-09-10",actif:1,remarques:"Bénévole régulière"},
+      {id:4,nom:"Leroy",prenom:"Michel",datenaissance:"1944-05-30",type:"Honneur",telephone:"04 72 11 22 04",email:"m.leroy@example.com",adresse:"3 rue Mercière, Lyon",dateadhesion:"2020-06-01",actif:1,remarques:"Ancien président"},
+      {id:5,nom:"Petit",prenom:"Colette",datenaissance:"1958-02-17",type:"Actif",telephone:"04 72 11 22 05",email:"colette.petit@example.com",adresse:"27 cours Lafayette, Lyon",dateadhesion:"2022-03-20",actif:1,remarques:""},
+      {id:6,nom:"Moreau",prenom:"Robert",datenaissance:"1950-09-03",type:"Bienfaiteur",telephone:"04 72 11 22 06",email:"r.moreau@example.com",adresse:"14 rue du Bœuf, Lyon",dateadhesion:"2022-11-05",actif:1,remarques:""},
+      {id:7,nom:"Garnier",prenom:"Yvette",datenaissance:"1946-12-25",type:"Actif",telephone:"04 72 11 22 07",email:"",adresse:"",dateadhesion:"2023-01-18",actif:1,remarques:""},
+      {id:8,nom:"Fontaine",prenom:"Georges",datenaissance:"1940-08-11",type:"Actif",telephone:"04 72 11 22 08",email:"g.fontaine@example.com",adresse:"9 quai St-Vincent, Lyon",dateadhesion:"2021-04-12",actif:0,remarques:"Démission fin "+(y-1)}
+    ];
+    d.cotisations = [
+      {id:1,idAdherent:1,annee:y-2,montant:20,datepaiement:(y-2)+"-01-20",mode:"Chèque",remarques:""},
+      {id:2,idAdherent:2,annee:y-2,montant:40,datepaiement:(y-2)+"-01-25",mode:"Virement",remarques:""},
+      {id:3,idAdherent:3,annee:y-2,montant:20,datepaiement:(y-2)+"-02-05",mode:"Espèces",remarques:""},
+      {id:4,idAdherent:4,annee:y-2,montant:0,datepaiement:(y-2)+"-01-15",mode:"",remarques:"Membre honoraire"},
+      {id:5,idAdherent:5,annee:y-2,montant:20,datepaiement:(y-2)+"-03-10",mode:"Chèque",remarques:""},
+      {id:6,idAdherent:6,annee:y-2,montant:40,datepaiement:(y-2)+"-02-18",mode:"Virement",remarques:""},
+      {id:7,idAdherent:8,annee:y-2,montant:20,datepaiement:(y-2)+"-02-28",mode:"Espèces",remarques:""},
+      {id:8,idAdherent:1,annee:y-1,montant:22,datepaiement:(y-1)+"-01-18",mode:"Chèque",remarques:""},
+      {id:9,idAdherent:2,annee:y-1,montant:45,datepaiement:(y-1)+"-01-22",mode:"Virement",remarques:""},
+      {id:10,idAdherent:3,annee:y-1,montant:22,datepaiement:(y-1)+"-02-10",mode:"Espèces",remarques:""},
+      {id:11,idAdherent:4,annee:y-1,montant:0,datepaiement:(y-1)+"-01-12",mode:"",remarques:"Membre honoraire"},
+      {id:12,idAdherent:5,annee:y-1,montant:22,datepaiement:(y-1)+"-02-20",mode:"Chèque",remarques:""},
+      {id:13,idAdherent:6,annee:y-1,montant:45,datepaiement:(y-1)+"-03-05",mode:"Virement",remarques:""},
+      {id:14,idAdherent:7,annee:y-1,montant:22,datepaiement:(y-1)+"-04-15",mode:"Espèces",remarques:"Paiement tardif"},
+      {id:15,idAdherent:8,annee:y-1,montant:22,datepaiement:(y-1)+"-01-30",mode:"Chèque",remarques:"Dernière cotisation"},
+      {id:16,idAdherent:1,annee:y,montant:25,datepaiement:y+"-01-15",mode:"Chèque",remarques:""},
+      {id:17,idAdherent:2,annee:y,montant:50,datepaiement:y+"-01-20",mode:"Virement",remarques:""},
+      {id:18,idAdherent:4,annee:y,montant:0,datepaiement:y+"-01-10",mode:"",remarques:"Membre honoraire"},
+      {id:19,idAdherent:6,annee:y,montant:50,datepaiement:y+"-02-08",mode:"Virement",remarques:""}
+    ];
+    d.nextId = {adherents:9, cotisations:20, tarifs:10};
+    return d;
+  }
+
+  // ============================================================
+  // OUTILS
+  // ============================================================
+  function escapeHtml(s){
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){
+      return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c];
+    });
+  }
+  // Date du jour en heure LOCALE (toISOString() donne la date UTC).
+  function aujourdhuiIso(){
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth()+1).padStart(2,"0") + "-" + String(d.getDate()).padStart(2,"0");
+  }
+  function anneeCourante(){ return new Date().getFullYear(); }
+  function fmtDateCourt(iso){
+    if(!iso) return "—";
+    var p = String(iso).split("-");
+    return p.length === 3 ? p[2]+"/"+p[1]+"/"+p[0] : String(iso);
+  }
+  function fmtAujourdhui(){ return new Date().toLocaleDateString("fr-FR"); }
+  function fmtMaintenant(){
+    var d = new Date();
+    return d.toLocaleDateString("fr-FR") + " à " + d.toLocaleTimeString("fr-FR", {hour:"2-digit", minute:"2-digit"});
+  }
+  function fmtEur(n){ return (Number(n)||0).toFixed(2).replace(".",",") + " €"; }
+  function ageDe(iso){
+    if(!iso) return null;
+    var b = new Date(iso + "T00:00:00"), n = new Date();
+    if(isNaN(b)) return null;
+    var a = n.getFullYear() - b.getFullYear();
+    if(n < new Date(n.getFullYear(), b.getMonth(), b.getDate())) a--;
+    return a;
+  }
+  function cmpTexte(a, b){ return String(a||"").localeCompare(String(b||""), "fr", {sensitivity:"base"}); }
+
+  function adhById(id){ id = Number(id); return db.adherents.find(function(a){ return a.id === id; }) || null; }
+  function cotById(id){ id = Number(id); return db.cotisations.find(function(c){ return c.id === id; }) || null; }
+  function tarifById(id){ id = Number(id); return db.tarifs.find(function(t){ return t.id === id; }) || null; }
+  function nomComplet(a){ return a ? (a.nom + " " + a.prenom) : "Adhérent supprimé"; }
+
+  // Types de cotisation : déduits des tarifs (Paramètres), comme dans AssoPilot.
+  function getTypes(){
+    var t = [];
+    db.tarifs.forEach(function(x){ if(x.type && t.indexOf(x.type) < 0) t.push(x.type); });
+    t.sort(cmpTexte);
+    return t.length ? t : TYPES_PAR_DEFAUT.slice();
+  }
+  function getTarif(type, annee){
+    var t = db.tarifs.find(function(x){ return x.type === type && Number(x.annee) === Number(annee); });
+    return t ? Number(t.montant) : null;
+  }
+  function cotisationsDe(idAdh){
+    return db.cotisations.filter(function(c){ return c.idAdherent === idAdh; })
+      .sort(function(a,b){ return b.annee - a.annee || cmpTexte(b.datepaiement, a.datepaiement); });
+  }
+  function aRegle(idAdh, annee){
+    return db.cotisations.some(function(c){ return c.idAdherent === idAdh && Number(c.annee) === Number(annee); });
+  }
+
+  function hueForType(type){
+    type = String(type || "");
+    if(TYPE_HUES[type] != null) return TYPE_HUES[type];
+    var h = 0;
+    for(var i=0; i<type.length; i++){ h = (h * 31 + type.charCodeAt(i)) % 360; }
+    return h < 0 ? h + 360 : h;
+  }
+  function typeTag(type){
+    if(!type) return "—";
+    return '<span class="tag"><span class="dot" style="background:hsl('+hueForType(type)+',55%,45%)"></span>'+escapeHtml(type)+'</span>';
+  }
+  function modeTag(mode){
+    if(!mode) return "—";
+    return '<span class="statut-tag statut-'+(MODE_COULEUR[mode]||"accent")+'">'+escapeHtml(mode)+'</span>';
+  }
+  function etatCotisationTag(idAdh, annee){
+    return aRegle(idAdh, annee)
+      ? '<span class="statut-tag statut-success">Réglée</span>'
+      : '<span class="statut-tag statut-danger">Non réglée</span>';
+  }
+  function couleurNommee(nom){ return {fc:"var(--"+nom+")", fcSoft:"var(--"+nom+"-soft)"}; }
+  function couleurType(type){ var h = hueForType(type); return {fc:"hsl("+h+",45%,32%)", fcSoft:"hsl("+h+",60%,94%)"}; }
+
+  // Préfixe des identifiants de champ, propre à chaque fenêtre (deux
+  // fenêtres superposées ne doivent pas avoir de champs au même id).
+  var prefixeChamp = "f-";
+  function champHtml(label, name, required, type, value, couleur, extra){
+    var cl = couleur ? " champ-colore" : "";
+    var st = couleur ? ' style="--fc:'+couleur.fc+';--fc-soft:'+couleur.fcSoft+';"' : "";
+    return '<div class="field'+cl+'"'+st+'><label for="'+prefixeChamp+name+'">'+label+(required?" *":"")+'</label>'
+      + '<input id="'+prefixeChamp+name+'" name="'+name+'" type="'+(type||"text")+'"'+(required?" required":"")+(extra||"")
+      + (value != null && value !== "" ? ' value="'+escapeHtml(String(value))+'"' : '') + '></div>';
+  }
+  function zoneTexteHtml(label, name, value, couleur){
+    var cl = couleur ? " champ-colore" : "";
+    var st = couleur ? ' style="--fc:'+couleur.fc+';--fc-soft:'+couleur.fcSoft+';"' : "";
+    return '<div class="field'+cl+'"'+st+'><label for="'+prefixeChamp+name+'">'+label+'</label><textarea id="'+prefixeChamp+name+'" name="'+name+'">'+escapeHtml(value||"")+'</textarea></div>';
+  }
+  // Valeur actuelle absente de la liste (type retiré des Paramètres) :
+  // gardée en tête de liste au lieu d'être remplacée en silence.
+  function selectHtml(label, name, options, selected, couleur, required, avecVide){
+    var opts = options.map(function(o){ return typeof o === "object" ? o : {v:o, t:o}; });
+    var retire = selected && !opts.some(function(o){ return String(o.v) === String(selected); }) ? selected : null;
+    if(retire) opts.unshift({v:retire, t:retire + " (retiré des Paramètres)"});
+    var cl = couleur ? " champ-colore" : "";
+    var st = couleur ? ' style="--fc:'+couleur.fc+';--fc-soft:'+couleur.fcSoft+';"' : "";
+    return '<div class="field'+cl+'"'+st+'><label for="'+prefixeChamp+name+'">'+label+(required?" *":"")+'</label>'
+      + '<select id="'+prefixeChamp+name+'" name="'+name+'"'+(required?" required":"")+'>'
+      + (avecVide ? '<option value="">'+escapeHtml(avecVide)+'</option>' : '')
+      + opts.map(function(o){ return '<option value="'+escapeHtml(o.v)+'"'+(String(o.v)===String(selected)?" selected":"")+'>'+escapeHtml(o.t)+'</option>'; }).join("")
+      + '</select></div>';
+  }
+  function selectFiltreHtml(id, label, options, valeur, largeur){
+    return '<div class="field" style="max-width:'+(largeur||220)+'px;margin-bottom:14px;"><label for="'+id+'">'+label+'</label>'
+      + '<select id="'+id+'">' + options.map(function(o){
+          return '<option value="'+escapeHtml(o.v)+'"'+(String(o.v)===String(valeur)?" selected":"")+'>'+escapeHtml(o.t)+'</option>';
+        }).join("") + '</select></div>';
+  }
+  function compteurLignesHtml(n, singulier, pluriel){
+    return '<span class="compteur-lignes" title="Nombre affiché avec les filtres en cours">📊 '+n+' '+(n>1?pluriel:singulier)+'</span>';
+  }
+  function btnSupprimerFiltres(action, actif){
+    return '<button type="button" class="btn btn-ghost btn-sm" data-action="'+action+'" style="align-self:flex-end;margin-bottom:14px;"'+(actif?"":" disabled")+'>Supprimer tous les filtres</button>';
+  }
+  function thTri(label, cle, triActuel, action, num){
+    var actif = triActuel === cle;
+    return '<th'+(num?' class="num"':'')+'><button type="button" class="th-tri'+(actif?" active":"")+'" data-action="'+action+'" data-tri="'+cle+'">'
+      + label + (actif ? ' <span class="tri-arrow">▼</span>' : '') + '</button></th>';
+  }
+  function nomAsso(){ return db.config.nomAsso || "Association"; }
+
+  function texteRgpd(){
+    var nom = db.config.nomAsso || "[Nom de l'association]";
+    var email = db.config.emailRgpd || "[email du responsable]";
+    return '🔒 Vos données personnelles (nom, prénom, date de naissance, email, téléphone, adresse) sont collectées par <strong>'+escapeHtml(nom)+'</strong> pour la gestion de votre adhésion et l\'envoi des convocations aux assemblées générales. Elles seront conservées pendant la durée de votre adhésion + 3 ans. Vous disposez d\'un droit d\'accès, de rectification, d\'effacement et d\'opposition. Pour l\'exercer, contactez : <strong>'+escapeHtml(email)+'</strong>';
+  }
+
+  // ============================================================
+  // BANDEAU, TUILES
+  // ============================================================
+  function renderHero(){
+    document.getElementById("status-dot").className = "status-dot" + (stockageOk ? " ok" : "");
+    document.getElementById("status-text").textContent = stockageOk
+      ? "Démonstration — données fictives, enregistrées uniquement dans ce navigateur."
+      : "Stockage du navigateur indisponible : les modifications ne seront pas conservées.";
+    document.getElementById("footer").textContent = nomAsso() + " — gestion des adhérents et des cotisations. JLApplis, licence GPL v3.";
+    document.title = "Adhérents & Cotisations DEMO — " + nomAsso();
+  }
+
+  function renderStats(){
+    var y = anneeCourante();
+    var actifs = db.adherents.filter(function(a){ return a.actif == 1; });
+    var nonRegles = actifs.filter(function(a){ return !aRegle(a.id, y); }).length;
+    var cotY = db.cotisations.filter(function(c){ return Number(c.annee) === y; });
+    var reglesActifs = actifs.length - nonRegles;
+    var total = cotY.reduce(function(s,c){ return s + (Number(c.montant)||0); }, 0);
+    var tuiles = [];
+    if(nonRegles > 0){
+      tuiles.push(stat(nonRegles, "Cotisation"+(nonRegles>1?"s":"")+" "+y+" non réglée"+(nonRegles>1?"s":""), true, "nonregles",
+        "Adhérents actifs sans aucune cotisation enregistrée pour "+y+"."));
+    }
+    tuiles.push(
+      stat(actifs.length, "Adhérents actifs", false, "actifs"),
+      stat(reglesActifs + " / " + actifs.length, "Actifs à jour "+y, false, "regles", "Adhérents actifs ayant une cotisation enregistrée pour "+y+"."),
+      stat(cotY.length, "Cotisations enregistrées "+y, false, "cotannee"),
+      stat(fmtEur(total), "Total encaissé "+y, false, "cotannee")
+    );
+    document.getElementById("stats").innerHTML = tuiles.join("");
+
+    function stat(v, l, alerte, cle, info){
+      return '<div class="stat stat-clic'+(alerte?" stat-alerte":"")+'" data-action="ouvrir-stat" data-stat="'+cle+'" tabindex="0" role="button"'
+        + (info ? ' title="'+escapeHtml(info)+'"' : '')
+        + '><div class="stat-value">'+escapeHtml(v)+'</div><div class="stat-label">'+escapeHtml(l)
+        + (info ? ' <span class="stat-info" aria-label="'+escapeHtml(info)+'">ⓘ</span>' : '') + '</div></div>';
+    }
+  }
+
+  // ============================================================
+  // ONGLET ADHÉRENTS
+  // ============================================================
+  var adhRecherche = "", adhFiltreType = "", adhFiltreEtat = "", adhFiltreCotis = "";
+  var adhVue = "tableau", adhTri = "nom", adhSelection = {};
+  function resetFiltresAdherents(){ adhRecherche = ""; adhFiltreType = ""; adhFiltreEtat = ""; adhFiltreCotis = ""; adhSelection = {}; }
+
+  function adherentsFiltres(){
+    var y = anneeCourante();
+    var r = adhRecherche.trim().toLowerCase();
+    var liste = db.adherents.filter(function(a){
+      if(adhFiltreType && a.type !== adhFiltreType) return false;
+      if(adhFiltreEtat === "actif" && a.actif != 1) return false;
+      if(adhFiltreEtat === "inactif" && a.actif == 1) return false;
+      if(adhFiltreCotis === "reglee" && !aRegle(a.id, y)) return false;
+      if(adhFiltreCotis === "nonreglee" && aRegle(a.id, y)) return false;
+      if(!r) return true;
+      return [a.nom, a.prenom, a.email, a.telephone, a.adresse, a.type].join(" ").toLowerCase().indexOf(r) >= 0;
+    });
+    liste.sort(function(a,b){
+      var c = 0;
+      if(adhTri === "prenom") c = cmpTexte(a.prenom, b.prenom);
+      else if(adhTri === "age"){ c = (ageDe(b.datenaissance)||-1) - (ageDe(a.datenaissance)||-1); }
+      else if(adhTri === "type") c = cmpTexte(a.type, b.type);
+      else if(adhTri === "adhesion") c = cmpTexte(a.dateadhesion, b.dateadhesion);
+      else if(adhTri === "cotisation") c = (aRegle(a.id, y)?1:0) - (aRegle(b.id, y)?1:0);
+      return c || cmpTexte(a.nom, b.nom) || cmpTexte(a.prenom, b.prenom);
+    });
+    return liste;
+  }
+
+  function adherentCardHtml(a){
+    var y = anneeCourante();
+    var age = ageDe(a.datenaissance);
+    return '<div class="card">'
+      + '<div><div class="fiche-nom">'+escapeHtml(a.prenom)+' '+escapeHtml(a.nom)
+      + (a.actif == 1 ? '' : ' <span class="badge-inactif">Inactif</span>') + '</div>'
+      + '<div class="fiche-contact">'+escapeHtml(a.email||"Pas d'email")+'<br>'+escapeHtml(a.telephone||"Pas de téléphone")
+      + (age != null ? '<br>'+age+' ans' : '') + '</div></div>'
+      + '<div class="tags">'+typeTag(a.type)+' '+etatCotisationTag(a.id, y)+'</div>'
+      + '<div class="card-footrow"><span>Adhérent depuis le '+fmtDateCourt(a.dateadhesion)+'</span>'
+      + '<span style="display:flex;gap:6px;">'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-action="ouvrir-adherent" data-id="'+a.id+'">Modifier</button>'
+      + '<button type="button" class="btn btn-badge badge-cotiser btn-sm" data-action="nouvelle-cotisation" data-adh="'+a.id+'">+ Cotisation</button>'
+      + '</span></div></div>';
+  }
+
+  function renderAdherents(){
+    var y = anneeCourante();
+    var liste = adherentsFiltres();
+    var nbSel = db.adherents.filter(function(a){ return adhSelection[a.id]; }).length;
+    var selActive = adhVue === "tableau" && nbSel > 0;
+    var filtreActif = !!(adhRecherche.trim() || adhFiltreType || adhFiltreEtat || adhFiltreCotis || nbSel > 0);
+    var vide = '<div class="empty-state">'+(db.adherents.length ? "Aucune fiche ne correspond." : "Aucun adhérent enregistré pour l'instant.")+'</div>';
+
+    var contenu;
+    if(adhVue === "tableau"){
+      var tous = liste.length > 0 && liste.every(function(a){ return adhSelection[a.id]; });
+      contenu = liste.length ? '<div class="table-scroll"><table class="heures-table"><thead><tr>'
+        + '<th class="col-select"><input type="checkbox" data-action="tout-selectionner-adh" aria-label="Tout sélectionner"'+(tous?" checked":"")+'></th>'
+        + thTri("Nom","nom",adhTri,"trier-adh") + thTri("Prénom","prenom",adhTri,"trier-adh") + thTri("Âge","age",adhTri,"trier-adh",true)
+        + thTri("Type","type",adhTri,"trier-adh") + '<th>Email</th><th>Téléphone</th>'
+        + thTri("Adhésion","adhesion",adhTri,"trier-adh") + thTri("Cotisation "+y,"cotisation",adhTri,"trier-adh")
+        + '</tr></thead><tbody>'
+        + liste.map(function(a){
+            var age = ageDe(a.datenaissance);
+            return '<tr class="ligne-clic" data-action="ouvrir-adherent" data-id="'+a.id+'">'
+              + '<td class="col-select"><input type="checkbox" data-action="selectionner-adh" data-id="'+a.id+'"'+(adhSelection[a.id]?" checked":"")+' aria-label="Sélectionner"></td>'
+              + '<td><strong>'+escapeHtml(a.nom)+'</strong>'+(a.actif == 1 ? '' : ' <span class="badge-inactif">Inactif</span>')+'</td>'
+              + '<td>'+escapeHtml(a.prenom)+'</td>'
+              + '<td class="num">'+(age != null ? age+' ans' : '—')+'</td>'
+              + '<td>'+typeTag(a.type)+'</td>'
+              + '<td>'+escapeHtml(a.email||"—")+'</td>'
+              + '<td>'+escapeHtml(a.telephone||"—")+'</td>'
+              + '<td>'+fmtDateCourt(a.dateadhesion)+'</td>'
+              + '<td>'+etatCotisationTag(a.id, y)+'</td></tr>';
+          }).join("")
+        + '</tbody></table></div>' : vide;
+    } else {
+      contenu = liste.length ? '<div class="card-grid">'+liste.map(adherentCardHtml).join("")+'</div>' : vide;
+    }
+
+    var bandeauFiltre = adhFiltreCotis === "nonreglee"
+      ? '<div class="bandeau-alerte">⚠ Filtré sur les adhérents sans cotisation '+y+' — cliquez « Supprimer tous les filtres » pour tout revoir.</div>' : '';
+
+    document.getElementById("panel-adherents").innerHTML =
+      '<div class="toolbar"><h2>Adhérents</h2><div class="toolbar-boutons">'
+      + compteurLignesHtml(liste.length, adhVue === "tableau" ? "ligne affichée" : "adhérent affiché", adhVue === "tableau" ? "lignes affichées" : "adhérents affichés")
+      + '<button type="button" class="btn btn-badge badge-imprimer btn-sm" data-action="imprimer-selection-adh"'+(selActive?"":" disabled")+'>Imprimer la sélection ('+nbSel+')</button>'
+      + '<button type="button" class="btn btn-badge badge-vider btn-sm" data-action="vider-selection-adh"'+(selActive?"":" disabled")+'>Vider la sélection</button>'
+      + '<button type="button" class="btn btn-badge badge-vue btn-sm" data-action="basculer-vue-adh">'+(adhVue === "tableau" ? "Vue cartes" : "Vue tableau")+'</button>'
+      + '<button type="button" class="btn btn-primary" data-action="nouvel-adherent">+ Ajouter un adhérent</button>'
+      + '</div></div>'
+      + '<div class="bandeau-rgpd">'+texteRgpd()+'</div>'
+      + '<div class="filtres">'
+      + '<div class="field" style="max-width:420px;min-width:220px;flex:1;margin-bottom:14px;"><label for="adh-recherche">Recherche</label>'
+      + '<input type="search" id="adh-recherche" placeholder="Nom, prénom, email, téléphone, adresse…" value="'+escapeHtml(adhRecherche)+'"></div>'
+      + selectFiltreHtml("adh-filtre-type","Filtrer par type",[{v:"",t:"Tous les types"}].concat(getTypes().map(function(t){ return {v:t,t:t}; })),adhFiltreType)
+      + selectFiltreHtml("adh-filtre-etat","Filtrer par état",[{v:"",t:"Tous"},{v:"actif",t:"Actifs seulement"},{v:"inactif",t:"Inactifs seulement"}],adhFiltreEtat,190)
+      + selectFiltreHtml("adh-filtre-cotis","Cotisation "+y,[{v:"",t:"Toutes"},{v:"reglee",t:"Réglée"},{v:"nonreglee",t:"Non réglée"}],adhFiltreCotis,190)
+      + btnSupprimerFiltres("reset-filtres-adh", filtreActif)
+      + '</div>'
+      + bandeauFiltre
+      + contenu;
+  }
+
+  // ============================================================
+  // ONGLET COTISATIONS
+  // ============================================================
+  var cotRecherche = "", cotFiltreAnnee = "", cotFiltreType = "", cotFiltreMode = "";
+  var cotTri = "date", cotSelection = {};
+  function resetFiltresCotisations(){ cotRecherche = ""; cotFiltreAnnee = ""; cotFiltreType = ""; cotFiltreMode = ""; cotSelection = {}; }
+
+  function cotisationsFiltrees(){
+    var r = cotRecherche.trim().toLowerCase();
+    var liste = db.cotisations.filter(function(c){
+      var a = adhById(c.idAdherent);
+      if(cotFiltreAnnee && String(c.annee) !== String(cotFiltreAnnee)) return false;
+      if(cotFiltreType && (!a || a.type !== cotFiltreType)) return false;
+      if(cotFiltreMode === "_aucun" && c.mode) return false;
+      if(cotFiltreMode && cotFiltreMode !== "_aucun" && c.mode !== cotFiltreMode) return false;
+      if(!r) return true;
+      return (nomComplet(a) + " " + (a ? a.prenom + " " + a.nom : "") + " " + (c.remarques||"")).toLowerCase().indexOf(r) >= 0;
+    });
+    liste.sort(function(x,z){
+      var ax = adhById(x.idAdherent), az = adhById(z.idAdherent), c = 0;
+      if(cotTri === "adherent") c = cmpTexte(nomComplet(ax), nomComplet(az));
+      else if(cotTri === "annee") c = z.annee - x.annee;
+      else if(cotTri === "type") c = cmpTexte(ax && ax.type, az && az.type);
+      else if(cotTri === "montant") c = (Number(z.montant)||0) - (Number(x.montant)||0);
+      else if(cotTri === "mode") c = cmpTexte(x.mode, z.mode);
+      else c = cmpTexte(z.datepaiement, x.datepaiement); // "date" : plus récente d'abord
+      return c || z.annee - x.annee || cmpTexte(nomComplet(ax), nomComplet(az));
+    });
+    return liste;
+  }
+
+  function renderCotisations(){
+    var liste = cotisationsFiltrees();
+    var total = liste.reduce(function(s,c){ return s + (Number(c.montant)||0); }, 0);
+    var nbSel = db.cotisations.filter(function(c){ return cotSelection[c.id]; }).length;
+    var filtreActif = !!(cotRecherche.trim() || cotFiltreAnnee || cotFiltreType || cotFiltreMode || nbSel > 0);
+    var annees = [];
+    db.cotisations.forEach(function(c){ if(annees.indexOf(Number(c.annee)) < 0) annees.push(Number(c.annee)); });
+    annees.sort(function(a,b){ return b - a; });
+    var tous = liste.length > 0 && liste.every(function(c){ return cotSelection[c.id]; });
+
+    var tableau = liste.length ? '<div class="table-scroll"><table class="heures-table"><thead><tr>'
+      + '<th class="col-select"><input type="checkbox" data-action="tout-selectionner-cot" aria-label="Tout sélectionner"'+(tous?" checked":"")+'></th>'
+      + thTri("Adhérent","adherent",cotTri,"trier-cot") + thTri("Année","annee",cotTri,"trier-cot") + thTri("Type","type",cotTri,"trier-cot")
+      + thTri("Montant","montant",cotTri,"trier-cot",true) + thTri("Date paiement","date",cotTri,"trier-cot") + thTri("Mode","mode",cotTri,"trier-cot")
+      + '<th>Remarques</th></tr></thead><tbody>'
+      + liste.map(function(c){
+          var a = adhById(c.idAdherent);
+          return '<tr class="ligne-clic" data-action="ouvrir-cotisation" data-id="'+c.id+'">'
+            + '<td class="col-select"><input type="checkbox" data-action="selectionner-cot" data-id="'+c.id+'"'+(cotSelection[c.id]?" checked":"")+' aria-label="Sélectionner"></td>'
+            + '<td><strong>'+escapeHtml(a ? a.nom : "Adhérent supprimé")+'</strong> '+escapeHtml(a ? a.prenom : "")+'</td>'
+            + '<td>'+escapeHtml(c.annee)+'</td>'
+            + '<td>'+typeTag(a && a.type)+'</td>'
+            + '<td class="num"><strong>'+fmtEur(c.montant)+'</strong></td>'
+            + '<td>'+fmtDateCourt(c.datepaiement)+'</td>'
+            + '<td>'+modeTag(c.mode)+'</td>'
+            + '<td class="cellule-remarque">'+escapeHtml(c.remarques||"")+'</td></tr>';
+        }).join("")
+      + '</tbody></table></div>'
+      : '<div class="empty-state">'+(db.cotisations.length ? "Aucune cotisation ne correspond." : "Aucune cotisation enregistrée pour l'instant.")+'</div>';
+
+    document.getElementById("panel-cotisations").innerHTML =
+      '<div class="toolbar"><div><h2>Cotisations</h2><div class="toolbar-meta">Total des lignes affichées : <strong>'+fmtEur(total)+'</strong></div></div>'
+      + '<div class="toolbar-boutons">'
+      + compteurLignesHtml(liste.length, "ligne affichée", "lignes affichées")
+      + '<button type="button" class="btn btn-badge badge-imprimer btn-sm" data-action="imprimer-selection-cot"'+(nbSel?"":" disabled")+'>Imprimer la sélection ('+nbSel+')</button>'
+      + '<button type="button" class="btn btn-badge badge-vider btn-sm" data-action="vider-selection-cot"'+(nbSel?"":" disabled")+'>Vider la sélection</button>'
+      + '<button type="button" class="btn btn-primary" data-action="nouvelle-cotisation">+ Enregistrer une cotisation</button>'
+      + '</div></div>'
+      + '<div class="filtres">'
+      + '<div class="field" style="max-width:420px;min-width:220px;flex:1;margin-bottom:14px;"><label for="cot-recherche">Recherche</label>'
+      + '<input type="search" id="cot-recherche" placeholder="Nom de l\'adhérent ou remarque…" value="'+escapeHtml(cotRecherche)+'"></div>'
+      + selectFiltreHtml("cot-filtre-annee","Filtrer par année",[{v:"",t:"Toutes les années"}].concat(annees.map(function(a){ return {v:a,t:String(a)}; })),cotFiltreAnnee,180)
+      + selectFiltreHtml("cot-filtre-type","Filtrer par type",[{v:"",t:"Tous les types"}].concat(getTypes().map(function(t){ return {v:t,t:t}; })),cotFiltreType)
+      + selectFiltreHtml("cot-filtre-mode","Filtrer par mode",[{v:"",t:"Tous les modes"}].concat(MODES_PAIEMENT.map(function(m){ return {v:m,t:m}; })).concat([{v:"_aucun",t:"Non précisé"}]),cotFiltreMode,190)
+      + btnSupprimerFiltres("reset-filtres-cot", filtreActif)
+      + '</div>'
+      + tableau;
+  }
+
+  // ============================================================
+  // ONGLET PARAMÈTRES
+  // ============================================================
+  var configMsg = "";
+  function renderParametres(){
+    prefixeChamp = "cfg-";
+    var tarifs = db.tarifs.slice().sort(function(a,b){ return cmpTexte(a.type,b.type) || b.annee - a.annee; });
+    document.getElementById("panel-parametres").innerHTML =
+      '<div class="toolbar"><div><h2>Paramètres</h2><div class="toolbar-meta">Association, mention RGPD, types de cotisation et tarifs annuels</div></div></div>'
+      + '<h3 style="margin:0 0 8px;">Association</h3>'
+      + '<form class="form" id="form-config"><div class="field-row">'
+      + champHtml("Nom de l'association","nomAsso",false,"text",db.config.nomAsso,null,' placeholder="Ex : Association Les Amis de…"')
+      + champHtml("Email du responsable RGPD","emailRgpd",false,"email",db.config.emailRgpd,null,' placeholder="Ex : president@monasso.fr"')
+      + '</div><div class="form-actions"><button type="submit" class="btn btn-primary">💾 Enregistrer</button>'
+      + (configMsg ? '<span class="msg-ok">'+escapeHtml(configMsg)+'</span>' : '')
+      + '</div></form>'
+      + '<div class="form-hint" style="margin:-8px 0 26px;">Le nom apparaît dans le bandeau, sur les impressions et dans la mention RGPD de l\'onglet Adhérents.</div>'
+      + '<div class="toolbar"><h3 style="margin:0;">Types de cotisation et tarifs</h3>'
+      + '<button type="button" class="btn btn-primary" data-action="nouveau-tarif">+ Nouveau tarif</button></div>'
+      + (tarifs.length ? '<div class="table-scroll"><table class="heures-table"><thead><tr><th>Type</th><th>Année</th><th class="num">Montant</th><th class="num">Adhérents de ce type</th></tr></thead><tbody>'
+        + tarifs.map(function(t){
+            var n = db.adherents.filter(function(a){ return a.type === t.type && a.actif == 1; }).length;
+            return '<tr class="ligne-clic" data-action="ouvrir-tarif" data-id="'+t.id+'"><td>'+typeTag(t.type)+'</td><td>'+escapeHtml(t.annee)+'</td>'
+              + '<td class="num"><strong>'+fmtEur(t.montant)+'</strong></td><td class="num">'+n+' actif'+(n>1?"s":"")+'</td></tr>';
+          }).join("")
+        + '</tbody></table></div>'
+        : '<div class="empty-state">Aucun tarif défini. Les types Actif, Bienfaiteur et Honneur sont proposés par défaut.</div>')
+      + '<div class="form-hint" style="margin-top:10px;">Les types proposés sur les fiches adhérents sont ceux qui ont au moins un tarif. Le montant d\'une nouvelle cotisation est prérempli d\'après le type de l\'adhérent et l\'année. Supprimer un tarif ne modifie ni les fiches ni les cotisations déjà enregistrées.</div>';
+  }
+
+  // ============================================================
+  // ONGLET DONNÉES
+  // ============================================================
+  var donneesMsg = "", donneesErreur = false;
+  function renderDonnees(){
+    function carte(titre, texte, boutons, marge){
+      return '<div class="card" style="max-width:560px;'+(marge?"margin-top:14px;":"")+'">'
+        + '<div class="fiche-nom">'+titre+'</div><div class="fiche-contact">'+texte+'</div><div class="form-actions">'+boutons+'</div></div>';
+    }
+    document.getElementById("panel-donnees").innerHTML =
+      '<div class="toolbar"><div><h2>Données</h2><div class="toolbar-meta">Sauvegarder, transmettre ou restaurer les données de ce navigateur</div></div></div>'
+      + carte("Exporter",
+          "Télécharge un fichier horodaté contenant toutes les données (association, adhérents, cotisations, tarifs). À faire régulièrement, et avant toute suppression importante. Ce fichier peut être envoyé à un autre membre du bureau, qui l'importera dans son navigateur.",
+          '<button type="button" class="btn btn-primary" data-action="export-json">Exporter horodaté (JSON)</button>'
+          + '<button type="button" class="btn" data-action="export-csv-adh">CSV Adhérents</button>'
+          + '<button type="button" class="btn" data-action="export-csv-cot">CSV Cotisations</button>')
+      + carte("Importer",
+          "<strong>Remplace toutes les données actuelles</strong> par celles d'un fichier JSON exporté avec le bouton ci-dessus (ou par AssoPilot : seuls les adhérents, cotisations, tarifs et paramètres en sont repris).",
+          '<input type="file" id="import-fichier" accept="application/json,.json" hidden>'
+          + '<button type="button" class="btn" data-action="import-json">Importer des données (JSON)</button>', true)
+      + carte("Réinitialiser",
+          "Supprime définitivement toutes les données de ce navigateur. Vous pouvez repartir d'une base vide (usage réel) ou recharger les données de démonstration. Pensez à exporter avant.",
+          '<button type="button" class="btn-danger-ghost" data-action="vider-donnees">Vider toutes les données</button>'
+          + '<button type="button" class="btn btn-ghost btn-sm" data-action="recharger-demo">Recharger la démonstration</button>', true)
+      + (donneesMsg ? '<div class="'+(donneesErreur?"msg-error":"msg-ok")+'" style="margin-top:12px;">'+escapeHtml(donneesMsg)+'</div>' : '');
+  }
+
+  // ============================================================
+  // FENÊTRES (modales)
+  // ============================================================
+  // Trois fenêtres empilables : fiche adhérent (en dessous), cotisation
+  // (par-dessus, peut s'ouvrir depuis la fiche), tarif.
+  var modAdh = null;   // null ou {id: number|null}
+  var modCot = null;   // null ou {id: number|null, adhId: number|null}
+  var modTarif = null; // null ou {id: number|null}
+
+  function historiqueCotisationsHtml(a){
+    var liste = cotisationsDe(a.id);
+    if(!liste.length) return '<div class="fiche-contact">Aucune cotisation enregistrée.</div>';
+    var total = liste.reduce(function(s,c){ return s + (Number(c.montant)||0); }, 0);
+    return '<div class="historique-resume">'+liste.length+' cotisation'+(liste.length>1?"s":"")+' · '+fmtEur(total)+' au total</div>'
+      + '<ul class="historique-liste">' + liste.map(function(c){
+          return '<li><span><strong>'+escapeHtml(c.annee)+'</strong> — '+fmtEur(c.montant)+' · '+fmtDateCourt(c.datepaiement)
+            + (c.mode ? ' · '+escapeHtml(c.mode) : '') + (c.remarques ? ' · <em>'+escapeHtml(c.remarques)+'</em>' : '') + '</span>'
+            + '<button type="button" class="badge-voir" data-action="ouvrir-cotisation" data-id="'+c.id+'">Voir ↗</button></li>';
+        }).join("") + '</ul>';
+  }
+
+  function enteteAdherentHtml(a){
+    var y = anneeCourante();
+    return '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">'
+      + (a.actif == 1 ? '<span class="statut-tag statut-success">Actif</span>' : '<span class="statut-tag statut-danger">Inactif</span>')
+      + ' <span class="fiche-contact">Cotisation '+y+' :</span> ' + etatCotisationTag(a.id, y) + '</div>';
+  }
+
+  function modaleAdherentHtml(){
+    var a = modAdh.id ? adhById(modAdh.id) : null;
+    var nouveau = !a;
+    prefixeChamp = "adh-f-";
+    var v = a || {nom:"",prenom:"",datenaissance:"",type:getTypes()[0],telephone:"",email:"",adresse:"",dateadhesion:aujourdhuiIso(),actif:1,remarques:""};
+    var html = '<form class="form" id="form-adherent">'
+      + (nouveau ? '' : '<div id="zone-adh-entete">'+enteteAdherentHtml(a)+'</div>')
+      + '<div class="field-row">'
+      + champHtml("Nom","nom",true,"text",v.nom,couleurNommee("accent"))
+      + champHtml("Prénom","prenom",true,"text",v.prenom,couleurNommee("accent"))
+      + champHtml("Date de naissance","datenaissance",false,"date",v.datenaissance)
+      + '</div><div class="field-row">'
+      + selectHtml("Type de cotisation","type",getTypes(),v.type,couleurType(v.type),true)
+      + champHtml("Téléphone","telephone",false,"tel",v.telephone)
+      + champHtml("Email","email",false,"email",v.email)
+      + '</div>'
+      + champHtml("Adresse","adresse",false,"text",v.adresse)
+      + '<div class="field-row">'
+      + champHtml("Date d'adhésion","dateadhesion",false,"date",v.dateadhesion)
+      + selectHtml("Statut","actif",[{v:"1",t:"Actif"},{v:"0",t:"Inactif"}],String(v.actif == 1 ? 1 : 0),couleurNommee(v.actif == 1 ? "success" : "danger"))
+      + '</div>'
+      + zoneTexteHtml("Remarques","remarques",v.remarques,couleurNommee("warm"))
+      + '<div class="bandeau-rgpd" style="margin-bottom:12px;">'+texteRgpd()+'</div>'
+      + '<div class="error-text zone-erreur" style="margin-bottom:8px;"></div>'
+      + '<div class="form-actions">'
+      + '<button type="submit" class="btn btn-primary">💾 Enregistrer</button>'
+      + '<button type="button" class="btn btn-badge badge-neutre" data-action="fermer-adherent">Annuler</button>'
+      + (nouveau ? '' :
+          '<button type="button" class="btn btn-badge badge-cotiser btn-sm" data-action="nouvelle-cotisation" data-adh="'+a.id+'">+ Enregistrer une cotisation</button>'
+          + '<button type="button" class="btn btn-badge badge-imprimer btn-sm" data-action="imprimer-fiche-adh" data-id="'+a.id+'">Imprimer la fiche</button>'
+          + '<button type="button" class="btn btn-badge badge-supprimer btn-sm" data-action="supprimer-adherent" data-id="'+a.id+'">Supprimer la fiche</button>')
+      + '</div>'
+      + (nouveau ? '' : '<div class="modal-section"><div class="modal-section-titre">💶 Historique des cotisations</div><div id="zone-adh-historique">'+historiqueCotisationsHtml(a)+'</div></div>')
+      + '</form>';
+    return '<div class="modal-backdrop" data-modale="adherent"><div class="modal-box">'
+      + '<div class="modal-box-head"><h3>'+(nouveau ? "Nouvel adhérent" : escapeHtml(a.prenom+" "+a.nom))+'</h3>'
+      + '<button type="button" class="modal-close" data-action="fermer-adherent" aria-label="Fermer">✕</button></div>'
+      + html + '</div></div>';
+  }
+
+  function modaleCotisationHtml(){
+    var c = modCot.id ? cotById(modCot.id) : null;
+    var nouveau = !c;
+    prefixeChamp = "cot-f-";
+    var y = anneeCourante();
+    var idAdh = c ? c.idAdherent : (modCot.adhId || "");
+    var adhChoisi = idAdh ? adhById(idAdh) : null;
+    var montantDefaut = "";
+    if(nouveau && adhChoisi){ var m = getTarif(adhChoisi.type, y); if(m != null) montantDefaut = m; }
+    var v = c || {annee:y, montant:montantDefaut, datepaiement:aujourdhuiIso(), mode:"", remarques:""};
+    // Liste : adhérents actifs, plus l'adhérent déjà lié s'il est inactif.
+    var choix = db.adherents.filter(function(a){ return a.actif == 1 || a.id === Number(idAdh); })
+      .slice().sort(function(a,b){ return cmpTexte(a.nom,b.nom) || cmpTexte(a.prenom,b.prenom); })
+      .map(function(a){ return {v:a.id, t:a.nom+" "+a.prenom+" ("+a.type+")"+(a.actif == 1 ? "" : " — inactif")}; });
+    var html = '<form class="form" id="form-cotisation">'
+      + selectHtml("Adhérent","idAdherent",choix,idAdh,couleurNommee("accent"),true,"— Sélectionner —")
+      + '<div class="field-row">'
+      + champHtml("Année","annee",true,"number",v.annee,couleurNommee("accent"),' min="2000" max="2100"')
+      + champHtml("Montant (€)","montant",true,"number",v.montant,couleurNommee("success"),' min="0" step="0.01"')
+      + champHtml("Date de paiement","datepaiement",false,"date",v.datepaiement)
+      + selectHtml("Mode de paiement","mode",MODES_PAIEMENT,v.mode,null,false,"— Non précisé —")
+      + '</div>'
+      + '<div class="form-hint" id="aide-montant" style="margin:-4px 0 10px;"></div>'
+      + zoneTexteHtml("Remarques","remarques",v.remarques,couleurNommee("warm"))
+      + '<div class="error-text zone-erreur" style="margin-bottom:8px;"></div>'
+      + '<div class="form-actions">'
+      + '<button type="submit" class="btn btn-primary">💾 Enregistrer</button>'
+      + '<button type="button" class="btn btn-badge badge-neutre" data-action="fermer-cotisation">Annuler</button>'
+      + (nouveau ? '' : '<button type="button" class="btn btn-badge badge-supprimer btn-sm" data-action="supprimer-cotisation" data-id="'+c.id+'">Supprimer la cotisation</button>')
+      + '</div></form>';
+    return '<div class="modal-backdrop" data-modale="cotisation"><div class="modal-box">'
+      + '<div class="modal-box-head vert"><h3>'+(nouveau ? "Nouvelle cotisation" : "Cotisation "+escapeHtml(c.annee)+" — "+escapeHtml(nomComplet(adhById(c.idAdherent))))+'</h3>'
+      + '<button type="button" class="modal-close" data-action="fermer-cotisation" aria-label="Fermer">✕</button></div>'
+      + html + '</div></div>';
+  }
+
+  function modaleTarifHtml(){
+    var t = modTarif.id ? tarifById(modTarif.id) : null;
+    var v = t || {type:"", annee:anneeCourante(), montant:""};
+    prefixeChamp = "tar-f-";
+    var html = '<form class="form" id="form-tarif">'
+      + '<datalist id="liste-types">'+getTypes().map(function(x){ return '<option value="'+escapeHtml(x)+'">'; }).join("")+'</datalist>'
+      + champHtml("Type","type",true,"text",v.type,couleurNommee("accent"),' list="liste-types" placeholder="Ex : Actif, Bienfaiteur…"')
+      + '<div class="field-row">'
+      + champHtml("Année","annee",true,"number",v.annee,null,' min="2000" max="2100"')
+      + champHtml("Montant (€)","montant",true,"number",v.montant,couleurNommee("success"),' min="0" step="0.01"')
+      + '</div>'
+      + '<div class="error-text zone-erreur" style="margin-bottom:8px;"></div>'
+      + '<div class="form-actions"><button type="submit" class="btn btn-primary">💾 Enregistrer</button>'
+      + '<button type="button" class="btn btn-badge badge-neutre" data-action="fermer-tarif">Annuler</button>'
+      + (t ? '<button type="button" class="btn btn-badge badge-supprimer btn-sm" data-action="supprimer-tarif" data-id="'+t.id+'">Supprimer</button>' : '')
+      + '</div></form>';
+    return '<div class="modal-backdrop" data-modale="tarif"><div class="modal-box etroite">'
+      + '<div class="modal-box-head"><h3>'+(t ? "Modifier le tarif" : "Nouveau tarif")+'</h3>'
+      + '<button type="button" class="modal-close" data-action="fermer-tarif" aria-label="Fermer">✕</button></div>'
+      + html + '</div></div>';
+  }
+
+  // Mise à jour des zones « vivantes » d'une fenêtre déjà ouverte, sans
+  // effacer les champs en cours de saisie (même principe que
+  // rafraichirModalesOuvertes dans Bénévoles et Missions).
+  function majZone(id, html){
+    var z = document.getElementById(id);
+    if(!z || z.__dernierHtml === html) return;
+    z.innerHTML = html; z.__dernierHtml = html;
+  }
+  function rafraichirModalesOuvertes(){
+    if(modAdh && modAdh.id){
+      var a = adhById(modAdh.id);
+      if(a){ majZone("zone-adh-entete", enteteAdherentHtml(a)); majZone("zone-adh-historique", historiqueCotisationsHtml(a)); }
+    }
+    majAideMontant();
+  }
+
+  // Chaque fenêtre ouverte a une clé (type + identifiant). Une fenêtre
+  // déjà affichée avec la même clé est gardée telle quelle (les champs en
+  // cours de saisie ne sont pas effacés) ; seules ses zones « vivantes »
+  // sont mises à jour. Une nouvelle clé = fenêtre dessinée à neuf.
+  function renderModal(){
+    if(modAdh && modAdh.id && !adhById(modAdh.id)) modAdh = null;
+    if(modCot && modCot.id && !cotById(modCot.id)) modCot = null;
+    if(modTarif && modTarif.id && !tarifById(modTarif.id)) modTarif = null;
+    var racine = document.getElementById("modal-root");
+    var voulues = [];
+    if(modAdh) voulues.push({cle:"adherent:"+(modAdh.id||"nouveau"), html:modaleAdherentHtml});
+    if(modCot) voulues.push({cle:"cotisation:"+(modCot.id||"nouvelle:"+(modCot.adhId||"")), html:modaleCotisationHtml});
+    if(modTarif) voulues.push({cle:"tarif:"+(modTarif.id||"nouveau"), html:modaleTarifHtml});
+    var existantes = {};
+    Array.prototype.forEach.call(racine.children, function(n){ existantes[n.getAttribute("data-cle")] = n; });
+    var gardees = {};
+    voulues.forEach(function(v){
+      var noeud = existantes[v.cle];
+      if(!noeud){
+        var tmp = document.createElement("div");
+        tmp.innerHTML = v.html();
+        noeud = tmp.firstElementChild;
+        noeud.setAttribute("data-cle", v.cle);
+      }
+      gardees[v.cle] = true;
+      racine.appendChild(noeud); // remet aussi dans le bon ordre d'empilement
+    });
+    Object.keys(existantes).forEach(function(c){ if(!gardees[c]) existantes[c].remove(); });
+    appliquerPositionsModales();
+    rafraichirModalesOuvertes();
+  }
+
+  // Indication sous le montant : tarif prévu pour le type de l'adhérent et
+  // l'année saisis.
+  function majAideMontant(){
+    var f = document.getElementById("form-cotisation");
+    var aide = document.getElementById("aide-montant");
+    if(!f || !aide) return;
+    var a = adhById(f.idAdherent.value);
+    var an = Number(f.annee.value);
+    if(!a || !an){ aide.textContent = ""; return; }
+    var m = getTarif(a.type, an);
+    aide.textContent = m != null ? ("Tarif « "+a.type+" » "+an+" : "+fmtEur(m)) : ("Aucun tarif « "+a.type+" » défini pour "+an+" (onglet Paramètres).");
+  }
+  function preremplirMontant(){
+    var f = document.getElementById("form-cotisation");
+    if(!f) return;
+    var a = adhById(f.idAdherent.value);
+    var an = Number(f.annee.value);
+    if(a && an){ var m = getTarif(a.type, an); if(m != null) f.montant.value = m; }
+    majAideMontant();
+  }
+
+  // Fenêtres déplaçables par leur barre de titre (D2 de Bénévoles et
+  // Missions) : position gardée par fenêtre tant qu'elle reste ouverte.
+  var positionsModales = {};
+  function appliquerPositionsModales(){
+    var presentes = {};
+    document.querySelectorAll("#modal-root .modal-backdrop[data-cle]").forEach(function(fond){
+      var cle = fond.getAttribute("data-cle");
+      presentes[cle] = true;
+      var boite = fond.querySelector(".modal-box");
+      var pos = positionsModales[cle];
+      if(boite) boite.style.transform = pos ? "translate("+pos.x+"px,"+pos.y+"px)" : "";
+    });
+    Object.keys(positionsModales).forEach(function(c){ if(!presentes[c]) delete positionsModales[c]; });
+  }
+  document.addEventListener("pointerdown", function(e){
+    if(e.button !== 0) return;
+    var tete = e.target.closest && e.target.closest(".modal-box-head");
+    if(!tete || e.target.closest("button, a, input, select, textarea, label")) return;
+    var fond = tete.closest(".modal-backdrop[data-cle]");
+    var boite = tete.closest(".modal-box");
+    if(!fond || !boite) return;
+    var cle = fond.getAttribute("data-cle");
+    var depart = positionsModales[cle] || {x:0, y:0};
+    var rect = boite.getBoundingClientRect();
+    var x0 = e.clientX, y0 = e.clientY;
+    e.preventDefault();
+    function bouger(ev){
+      var dx = ev.clientX - x0, dy = ev.clientY - y0;
+      dx = Math.max(-rect.left - rect.width + 80, Math.min(window.innerWidth - rect.left - 80, dx));
+      dy = Math.max(-rect.top, Math.min(window.innerHeight - rect.top - 40, dy));
+      positionsModales[cle] = {x: depart.x + dx, y: depart.y + dy};
+      boite.style.transform = "translate("+positionsModales[cle].x+"px,"+positionsModales[cle].y+"px)";
+    }
+    function lacher(){
+      document.removeEventListener("pointermove", bouger);
+      document.removeEventListener("pointerup", lacher);
+      document.removeEventListener("pointercancel", lacher);
+    }
+    document.addEventListener("pointermove", bouger);
+    document.addEventListener("pointerup", lacher);
+    document.addEventListener("pointercancel", lacher);
+  });
+
+  // ============================================================
+  // IMPRESSION
+  // ============================================================
+  function impressionEnteteHtml(){
+    return '<div class="impression-entete"><div><div class="impression-titre-app"><span class="impression-logo">🌿</span>'+escapeHtml(nomAsso())+'</div>'
+      + '<div class="impression-soustitre">Gestion des adhérents et des cotisations</div></div>'
+      + '<div class="impression-date">'+fmtAujourdhui()+'</div></div><div class="impression-trait"></div>';
+  }
+  function impressionPiedHtml(section){
+    return '<div class="impression-pied"><div>Imprimé le '+fmtMaintenant()+'</div><div>'+escapeHtml(nomAsso())+' — '+escapeHtml(section)+'</div></div>';
+  }
+  function imprimer(html){
+    document.getElementById("impression").innerHTML = html;
+    window.print();
+  }
+
+  function imprimerSelectionAdherents(){
+    var y = anneeCourante();
+    var liste = adherentsFiltres().filter(function(a){ return adhSelection[a.id]; });
+    // Les fiches cochées mais masquées par un filtre sont aussi imprimées.
+    db.adherents.forEach(function(a){ if(adhSelection[a.id] && liste.indexOf(a) < 0) liste.push(a); });
+    imprimer(impressionEnteteHtml()
+      + '<h2>Adhérents ('+liste.length+')</h2>'
+      + '<table><thead><tr><th>Nom</th><th>Prénom</th><th>Type</th><th>Téléphone</th><th>Email</th><th>Adresse</th><th>Cotisation '+y+'</th></tr></thead><tbody>'
+      + liste.map(function(a){
+          return '<tr><td class="impression-col-principale">'+escapeHtml(a.nom)+(a.actif == 1 ? '' : ' <span class="impression-alerte">(inactif)</span>')+'</td><td>'+escapeHtml(a.prenom)+'</td>'
+            + '<td>'+escapeHtml(a.type||"—")+'</td><td>'+escapeHtml(a.telephone||"—")+'</td><td>'+escapeHtml(a.email||"—")+'</td><td>'+escapeHtml(a.adresse||"—")+'</td>'
+            + '<td>'+(aRegle(a.id, y) ? "Réglée" : '<span class="impression-alerte">Non réglée</span>')+'</td></tr>';
+        }).join("")
+      + '</tbody></table>' + impressionPiedHtml("Adhérents"));
+  }
+
+  function imprimerFicheAdherent(id){
+    var a = adhById(id);
+    if(!a) return;
+    var age = ageDe(a.datenaissance);
+    var cots = cotisationsDe(a.id);
+    var total = cots.reduce(function(s,c){ return s + (Number(c.montant)||0); }, 0);
+    imprimer(impressionEnteteHtml()
+      + '<h2>'+escapeHtml(a.prenom)+' '+escapeHtml(a.nom)+'</h2>'
+      + '<table><thead><tr><th>Type</th><th>Né(e) le</th><th>Téléphone</th><th>Email</th><th>Adresse</th><th>Adhésion</th><th>Statut</th></tr></thead><tbody><tr>'
+      + '<td class="impression-col-principale">'+escapeHtml(a.type||"—")+'</td>'
+      + '<td>'+fmtDateCourt(a.datenaissance)+(age != null ? ' ('+age+' ans)' : '')+'</td>'
+      + '<td>'+escapeHtml(a.telephone||"—")+'</td><td>'+escapeHtml(a.email||"—")+'</td><td>'+escapeHtml(a.adresse||"—")+'</td>'
+      + '<td>'+fmtDateCourt(a.dateadhesion)+'</td><td>'+(a.actif == 1 ? "Actif" : '<span class="impression-alerte">Inactif</span>')+'</td>'
+      + '</tr></tbody></table>'
+      + (a.remarques ? '<p style="margin-top:10px;font-size:.88rem;"><strong>Remarques :</strong> '+escapeHtml(a.remarques)+'</p>' : '')
+      + '<h3 class="impression-sous-titre">Historique des cotisations</h3>'
+      + (cots.length
+          ? '<table><thead><tr><th>Année</th><th>Montant</th><th>Date de paiement</th><th>Mode</th><th>Remarques</th></tr></thead><tbody>'
+            + cots.map(function(c){
+                return '<tr><td class="impression-col-principale">'+escapeHtml(c.annee)+'</td><td>'+fmtEur(c.montant)+'</td><td>'+fmtDateCourt(c.datepaiement)+'</td>'
+                  + '<td>'+escapeHtml(c.mode||"—")+'</td><td>'+escapeHtml(c.remarques||"")+'</td></tr>';
+              }).join("")
+            + '</tbody></table><div class="impression-total">Total : '+fmtEur(total)+'</div>'
+          : '<div class="impression-vide">Aucune cotisation enregistrée.</div>')
+      + impressionPiedHtml("Fiche adhérent"));
+  }
+
+  function imprimerSelectionCotisations(){
+    var liste = cotisationsFiltrees().filter(function(c){ return cotSelection[c.id]; });
+    db.cotisations.forEach(function(c){ if(cotSelection[c.id] && liste.indexOf(c) < 0) liste.push(c); });
+    var total = liste.reduce(function(s,c){ return s + (Number(c.montant)||0); }, 0);
+    imprimer(impressionEnteteHtml()
+      + '<h2>Cotisations ('+liste.length+')</h2>'
+      + '<table><thead><tr><th>Adhérent</th><th>Année</th><th>Type</th><th>Montant</th><th>Date de paiement</th><th>Mode</th><th>Remarques</th></tr></thead><tbody>'
+      + liste.map(function(c){
+          var a = adhById(c.idAdherent);
+          return '<tr><td class="impression-col-principale">'+escapeHtml(nomComplet(a))+'</td><td>'+escapeHtml(c.annee)+'</td><td>'+escapeHtml(a ? a.type : "—")+'</td>'
+            + '<td>'+fmtEur(c.montant)+'</td><td>'+fmtDateCourt(c.datepaiement)+'</td><td>'+escapeHtml(c.mode||"—")+'</td><td>'+escapeHtml(c.remarques||"")+'</td></tr>';
+        }).join("")
+      + '</tbody></table><div class="impression-total">Total : '+fmtEur(total)+'</div>'
+      + impressionPiedHtml("Cotisations"));
+  }
+
+  // ============================================================
+  // EXPORT / IMPORT
+  // ============================================================
+  function horodatage(){
+    var d = new Date();
+    return aujourdhuiIso() + "_" + String(d.getHours()).padStart(2,"0") + "h" + String(d.getMinutes()).padStart(2,"0");
+  }
+  function telecharger(contenu, type, nom){
+    var blob = new Blob([contenu], {type:type});
+    var lien = document.createElement("a");
+    lien.href = URL.createObjectURL(blob);
+    lien.download = nom;
+    document.body.appendChild(lien);
+    lien.click();
+    setTimeout(function(){ URL.revokeObjectURL(lien.href); lien.remove(); }, 1000);
+  }
+  function csv(lignes){
+    return "﻿" + lignes.map(function(l){
+      return l.map(function(v){ return '"' + String(v == null ? "" : v).replace(/"/g,'""') + '"'; }).join(";");
+    }).join("\r\n");
+  }
+  function exporterJSON(){
+    var contenu = JSON.stringify({application:"Adhérents & Cotisations DEMO", version:VERSION_APPLI, exporteLe:new Date().toISOString(),
+      config:db.config, adherents:db.adherents, cotisations:db.cotisations, tarifs:db.tarifs, nextId:db.nextId}, null, 2);
+    telecharger(contenu, "application/json", "Adherents-Cotisations-DEMO_" + horodatage() + ".json");
+    modifieDepuisExport = false;
+    donneesMsg = "Export téléchargé."; donneesErreur = false;
+  }
+  function exporterCsvAdherents(){
+    var y = anneeCourante();
+    var l = [["ID","Nom","Prénom","Date de naissance","Type","Téléphone","Email","Adresse","Date d'adhésion","Actif","Cotisation "+y,"Remarques"]];
+    db.adherents.slice().sort(function(a,b){ return cmpTexte(a.nom,b.nom) || cmpTexte(a.prenom,b.prenom); }).forEach(function(a){
+      l.push([a.id,a.nom,a.prenom,fmtDateCourt(a.datenaissance),a.type,a.telephone,a.email,a.adresse,fmtDateCourt(a.dateadhesion),a.actif == 1 ? "Oui" : "Non",aRegle(a.id,y) ? "Réglée" : "Non réglée",a.remarques]);
+    });
+    telecharger(csv(l), "text/csv;charset=utf-8", "Adherents_" + horodatage() + ".csv");
+  }
+  function exporterCsvCotisations(){
+    var l = [["ID","Nom","Prénom","Année","Type","Montant","Date de paiement","Mode","Remarques"]];
+    db.cotisations.slice().sort(function(a,b){ return b.annee - a.annee || cmpTexte(nomComplet(adhById(a.idAdherent)), nomComplet(adhById(b.idAdherent))); }).forEach(function(c){
+      var a = adhById(c.idAdherent);
+      l.push([c.id, a ? a.nom : "?", a ? a.prenom : "", c.annee, a ? a.type : "", String((Number(c.montant)||0).toFixed(2)).replace(".",","), fmtDateCourt(c.datepaiement), c.mode, c.remarques]);
+    });
+    telecharger(csv(l), "text/csv;charset=utf-8", "Cotisations_" + horodatage() + ".csv");
+  }
+  function importerFichier(fichier){
+    var lecteur = new FileReader();
+    lecteur.onload = function(e){
+      var data;
+      try{ data = JSON.parse(e.target.result); }
+      catch(err){ donneesMsg = "Fichier illisible : ce n'est pas un fichier JSON valide."; donneesErreur = true; renderAll(); return; }
+      if(!data || !Array.isArray(data.adherents) || !Array.isArray(data.cotisations)){
+        donneesMsg = "Ce fichier ne contient pas d'adhérents et de cotisations : import annulé."; donneesErreur = true; renderAll(); return;
+      }
+      if(!confirm("Importer « "+fichier.name+" » ?\n\nToutes les données actuelles de ce navigateur seront REMPLACÉES ("+data.adherents.length+" adhérents, "+data.cotisations.length+" cotisations dans le fichier).")) return;
+      db = normaliser(data);
+      enregistrerDB();
+      resetFiltresAdherents(); resetFiltresCotisations();
+      modAdh = modCot = modTarif = null;
+      donneesMsg = "Import terminé : "+db.adherents.length+" adhérents, "+db.cotisations.length+" cotisations, "+db.tarifs.length+" tarifs."; donneesErreur = false;
+      renderAll();
+    };
+    lecteur.readAsText(fichier);
+  }
+
+  // ============================================================
+  // ONGLETS, RENDU GÉNÉRAL
+  // ============================================================
+  var ongletCourant = "adherents";
+  var ONGLETS = ["adherents","cotisations","parametres","donnees"];
+  function switchTab(nom){
+    ongletCourant = nom;
+    document.querySelectorAll(".tab").forEach(function(b){ b.setAttribute("aria-selected", b.getAttribute("data-tab") === nom ? "true" : "false"); });
+    ONGLETS.forEach(function(t){ document.getElementById("panel-"+t).hidden = (t !== nom); });
+  }
+  function renderAll(){
+    renderHero();
+    renderStats();
+    if(ongletCourant === "adherents") renderAdherents();
+    if(ongletCourant === "cotisations") renderCotisations();
+    if(ongletCourant === "parametres") renderParametres();
+    if(ongletCourant === "donnees") renderDonnees();
+    renderModal();
+  }
+  document.querySelectorAll(".tab").forEach(function(btn){
+    btn.addEventListener("click", function(){
+      var cible = btn.getAttribute("data-tab");
+      if(cible === "adherents") resetFiltresAdherents();
+      if(cible === "cotisations") resetFiltresCotisations();
+      configMsg = ""; donneesMsg = "";
+      switchTab(cible);
+      renderAll();
+    });
+  });
+
+  // ============================================================
+  // ÉVÉNEMENTS
+  // ============================================================
+  document.addEventListener("click", function(e){
+    var el = e.target.closest("[data-action]");
+    if(!el) return;
+    var action = el.getAttribute("data-action");
+    var id = Number(el.getAttribute("data-id"));
+
+    // Cases à cocher dans une ligne cliquable : ne pas ouvrir la fiche.
+    if(action === "selectionner-adh" || action === "selectionner-cot" || action === "tout-selectionner-adh" || action === "tout-selectionner-cot"){
+      e.stopPropagation();
+      return; // traité dans "change"
+    }
+
+    if(action === "ouvrir-stat"){
+      var cle = el.getAttribute("data-stat");
+      if(cle === "nonregles"){ resetFiltresAdherents(); adhFiltreEtat = "actif"; adhFiltreCotis = "nonreglee"; adhVue = "tableau"; switchTab("adherents"); }
+      else if(cle === "actifs"){ resetFiltresAdherents(); adhFiltreEtat = "actif"; switchTab("adherents"); }
+      else if(cle === "regles"){ resetFiltresAdherents(); adhFiltreEtat = "actif"; adhFiltreCotis = "reglee"; switchTab("adherents"); }
+      else if(cle === "cotannee"){ resetFiltresCotisations(); cotFiltreAnnee = String(anneeCourante()); switchTab("cotisations"); }
+      renderAll();
+    }
+    else if(action === "trier-adh"){ adhTri = el.getAttribute("data-tri"); renderAdherents(); }
+    else if(action === "trier-cot"){ cotTri = el.getAttribute("data-tri"); renderCotisations(); }
+    else if(action === "basculer-vue-adh"){ adhVue = adhVue === "tableau" ? "cartes" : "tableau"; renderAdherents(); }
+    else if(action === "reset-filtres-adh"){ resetFiltresAdherents(); renderAdherents(); }
+    else if(action === "reset-filtres-cot"){ resetFiltresCotisations(); renderCotisations(); }
+    else if(action === "vider-selection-adh"){ adhSelection = {}; renderAdherents(); }
+    else if(action === "vider-selection-cot"){ cotSelection = {}; renderCotisations(); }
+    else if(action === "imprimer-selection-adh"){ imprimerSelectionAdherents(); }
+    else if(action === "imprimer-selection-cot"){ imprimerSelectionCotisations(); }
+    else if(action === "imprimer-fiche-adh"){ imprimerFicheAdherent(id); }
+
+    else if(action === "nouvel-adherent"){ modAdh = {id:null}; renderModal(); }
+    else if(action === "ouvrir-adherent"){
+      if(!adhById(id)){ alert("Cette fiche n'existe plus."); return; }
+      modAdh = {id:id}; renderModal();
+    }
+    else if(action === "fermer-adherent"){ modAdh = null; renderModal(); }
+    else if(action === "supprimer-adherent"){
+      var a = adhById(id); if(!a) return;
+      var n = db.cotisations.filter(function(c){ return c.idAdherent === id; }).length;
+      if(!confirm("Supprimer définitivement la fiche de "+a.prenom+" "+a.nom+(n ? " et ses "+n+" cotisation"+(n>1?"s":"") : "")+" ?\n\nCette action est irréversible. Pour garder l'historique, passez plutôt la fiche en « Inactif »."))return;
+      db.adherents = db.adherents.filter(function(x){ return x.id !== id; });
+      db.cotisations = db.cotisations.filter(function(c){ return c.idAdherent !== id; });
+      delete adhSelection[id];
+      enregistrerDB();
+      modAdh = null;
+      if(modCot && !modCot.id && modCot.adhId === id) modCot = null;
+      renderAll();
+    }
+
+    else if(action === "nouvelle-cotisation"){
+      var adhId = Number(el.getAttribute("data-adh")) || null;
+      modCot = {id:null, adhId:adhId}; renderModal();
+    }
+    else if(action === "ouvrir-cotisation"){
+      if(!cotById(id)){ alert("Cette cotisation n'existe plus."); return; }
+      modCot = {id:id, adhId:null}; renderModal();
+    }
+    else if(action === "fermer-cotisation"){ modCot = null; renderModal(); }
+    else if(action === "supprimer-cotisation"){
+      var c = cotById(id); if(!c) return;
+      if(!confirm("Supprimer la cotisation "+c.annee+" de "+nomComplet(adhById(c.idAdherent))+" ("+fmtEur(c.montant)+") ?")) return;
+      db.cotisations = db.cotisations.filter(function(x){ return x.id !== id; });
+      delete cotSelection[id];
+      enregistrerDB();
+      modCot = null;
+      renderAll();
+    }
+
+    else if(action === "nouveau-tarif"){ modTarif = {id:null}; renderModal(); }
+    else if(action === "ouvrir-tarif"){ modTarif = {id:id}; renderModal(); }
+    else if(action === "fermer-tarif"){ modTarif = null; renderModal(); }
+    else if(action === "supprimer-tarif"){
+      var t = tarifById(id); if(!t) return;
+      if(!confirm("Supprimer le tarif « "+t.type+" » "+t.annee+" ("+fmtEur(t.montant)+") ?")) return;
+      db.tarifs = db.tarifs.filter(function(x){ return x.id !== id; });
+      enregistrerDB();
+      modTarif = null;
+      renderAll();
+    }
+
+    else if(action === "export-json"){ exporterJSON(); renderAll(); }
+    else if(action === "export-csv-adh"){ exporterCsvAdherents(); }
+    else if(action === "export-csv-cot"){ exporterCsvCotisations(); }
+    else if(action === "import-json"){ var inp = document.getElementById("import-fichier"); if(inp){ inp.value = ""; inp.click(); } }
+    else if(action === "vider-donnees" || action === "recharger-demo"){
+      var demo = action === "recharger-demo";
+      if(!confirm(demo
+        ? "Remplacer TOUTES les données de ce navigateur par les données de démonstration ?\n\nAction irréversible : exportez d'abord si besoin."
+        : "Supprimer TOUTES les données de ce navigateur (adhérents, cotisations, tarifs, paramètres) ?\n\nAction irréversible : exportez d'abord si besoin.")) return;
+      if(!demo && !confirm("Dernière confirmation : vider complètement la base ?")) return;
+      db = demo ? donneesDemo() : baseVide();
+      enregistrerDB(demo);
+      resetFiltresAdherents(); resetFiltresCotisations();
+      modAdh = modCot = modTarif = null;
+      donneesMsg = demo ? "Données de démonstration rechargées." : "Toutes les données ont été supprimées.";
+      donneesErreur = false;
+      renderAll();
+    }
+  });
+
+  document.addEventListener("keydown", function(e){
+    if(e.key === "Enter" || e.key === " "){
+      var s = e.target.closest && e.target.closest('[data-action="ouvrir-stat"]');
+      if(s){ e.preventDefault(); s.click(); }
+    }
+  });
+
+  // Recherche en direct sans perdre le focus ni la position du curseur.
+  function garderFocus(idChamp, rendu){
+    var champ = document.getElementById(idChamp);
+    var pos = champ ? champ.selectionStart : null;
+    rendu();
+    var c2 = document.getElementById(idChamp);
+    if(c2){ c2.focus(); if(pos != null){ try{ c2.setSelectionRange(pos,pos); }catch(err){} } }
+  }
+  document.addEventListener("input", function(e){
+    if(e.target.id === "adh-recherche"){ adhRecherche = e.target.value; garderFocus("adh-recherche", renderAdherents); }
+    else if(e.target.id === "cot-recherche"){ cotRecherche = e.target.value; garderFocus("cot-recherche", renderCotisations); }
+    else if(e.target.form && e.target.form.id === "form-cotisation" && e.target.name === "annee"){ majAideMontant(); }
+  });
+
+  document.addEventListener("change", function(e){
+    var t = e.target;
+    var action = t.getAttribute && t.getAttribute("data-action");
+    if(action === "selectionner-adh"){ if(t.checked) adhSelection[t.getAttribute("data-id")] = true; else delete adhSelection[t.getAttribute("data-id")]; renderAdherents(); return; }
+    if(action === "selectionner-cot"){ if(t.checked) cotSelection[t.getAttribute("data-id")] = true; else delete cotSelection[t.getAttribute("data-id")]; renderCotisations(); return; }
+    if(action === "tout-selectionner-adh"){ adherentsFiltres().forEach(function(a){ if(t.checked) adhSelection[a.id] = true; else delete adhSelection[a.id]; }); renderAdherents(); return; }
+    if(action === "tout-selectionner-cot"){ cotisationsFiltrees().forEach(function(c){ if(t.checked) cotSelection[c.id] = true; else delete cotSelection[c.id]; }); renderCotisations(); return; }
+    if(t.id === "adh-filtre-type"){ adhFiltreType = t.value; renderAdherents(); }
+    else if(t.id === "adh-filtre-etat"){ adhFiltreEtat = t.value; renderAdherents(); }
+    else if(t.id === "adh-filtre-cotis"){ adhFiltreCotis = t.value; renderAdherents(); }
+    else if(t.id === "cot-filtre-annee"){ cotFiltreAnnee = t.value; renderCotisations(); }
+    else if(t.id === "cot-filtre-type"){ cotFiltreType = t.value; renderCotisations(); }
+    else if(t.id === "cot-filtre-mode"){ cotFiltreMode = t.value; renderCotisations(); }
+    else if(t.id === "import-fichier"){ if(t.files && t.files[0]) importerFichier(t.files[0]); }
+    else if(t.form && t.form.id === "form-cotisation" && (t.name === "idAdherent" || t.name === "annee")){ preremplirMontant(); }
+  });
+
+  // Message d'erreur affiché dans la fenêtre, sans la redessiner (les
+  // champs déjà saisis restent en place).
+  function erreurFormulaire(form, msg){
+    var z = form.querySelector(".zone-erreur");
+    if(z) z.textContent = msg; else alert(msg);
+  }
+
+  document.addEventListener("submit", function(e){
+    var f = e.target;
+    if(f.id === "form-adherent"){
+      e.preventDefault();
+      var obj = {
+        nom: f.nom.value.trim(), prenom: f.prenom.value.trim(), datenaissance: f.datenaissance.value,
+        type: f.type.value, telephone: f.telephone.value.trim(), email: f.email.value.trim(),
+        adresse: f.adresse.value.trim(), dateadhesion: f.dateadhesion.value,
+        actif: f.actif.value === "1" ? 1 : 0, remarques: f.remarques.value.trim()
+      };
+      if(!obj.nom || !obj.prenom){ erreurFormulaire(f, "Le nom et le prénom sont obligatoires."); return; }
+      var doublon = db.adherents.find(function(a){
+        return a.id !== modAdh.id && cmpTexte(a.nom, obj.nom) === 0 && cmpTexte(a.prenom, obj.prenom) === 0;
+      });
+      if(doublon && !confirm("Une fiche « "+doublon.prenom+" "+doublon.nom+" » existe déjà. Enregistrer quand même ?")) return;
+      if(modAdh.id){
+        var i = db.adherents.findIndex(function(a){ return a.id === modAdh.id; });
+        if(i < 0){ modAdh = null; renderAll(); return; }
+        db.adherents[i] = Object.assign({}, db.adherents[i], obj);
+      } else {
+        obj.id = genId("adherents");
+        db.adherents.push(obj);
+      }
+      enregistrerDB();
+      modAdh = null;
+      renderAll();
+    }
+    else if(f.id === "form-cotisation"){
+      e.preventDefault();
+      var o = {
+        idAdherent: Number(f.idAdherent.value), annee: parseInt(f.annee.value, 10),
+        montant: parseFloat(f.montant.value), datepaiement: f.datepaiement.value,
+        mode: f.mode.value, remarques: f.remarques.value.trim()
+      };
+      if(!adhById(o.idAdherent) || !o.annee || isNaN(o.montant) || o.montant < 0){
+        erreurFormulaire(f, "Choisissez un adhérent, une année et un montant valide."); return;
+      }
+      var existe = db.cotisations.find(function(c){ return c.id !== modCot.id && c.idAdherent === o.idAdherent && Number(c.annee) === o.annee; });
+      if(existe && !confirm(nomComplet(adhById(o.idAdherent))+" a déjà une cotisation "+o.annee+" ("+fmtEur(existe.montant)+"). Enregistrer quand même ?")) return;
+      if(modCot.id){
+        var j = db.cotisations.findIndex(function(c){ return c.id === modCot.id; });
+        if(j < 0){ modCot = null; renderAll(); return; }
+        db.cotisations[j] = Object.assign({}, db.cotisations[j], o);
+      } else {
+        o.id = genId("cotisations");
+        db.cotisations.push(o);
+      }
+      enregistrerDB();
+      modCot = null;
+      renderAll();
+    }
+    else if(f.id === "form-tarif"){
+      e.preventDefault();
+      var ot = { type: f.type.value.trim(), annee: parseInt(f.annee.value, 10), montant: parseFloat(f.montant.value) };
+      if(!ot.type || !ot.annee || isNaN(ot.montant) || ot.montant < 0){ erreurFormulaire(f, "Type, année et montant valides obligatoires."); return; }
+      var dbl = db.tarifs.find(function(t){ return t.id !== modTarif.id && t.type === ot.type && Number(t.annee) === ot.annee; });
+      if(dbl){ erreurFormulaire(f, "Un tarif « "+ot.type+" » existe déjà pour "+ot.annee+" : modifiez-le plutôt."); return; }
+      if(modTarif.id){
+        var k = db.tarifs.findIndex(function(t){ return t.id === modTarif.id; });
+        if(k < 0){ modTarif = null; renderAll(); return; }
+        db.tarifs[k] = Object.assign({}, db.tarifs[k], ot);
+      } else {
+        ot.id = genId("tarifs");
+        db.tarifs.push(ot);
+      }
+      enregistrerDB();
+      modTarif = null;
+      renderAll();
+    }
+    else if(f.id === "form-config"){
+      e.preventDefault();
+      db.config.nomAsso = f.nomAsso.value.trim();
+      db.config.emailRgpd = f.emailRgpd.value.trim();
+      enregistrerDB();
+      configMsg = "Paramètres enregistrés.";
+      renderAll();
+    }
+  });
+
+  // ============================================================
+  // DÉMARRAGE
+  // ============================================================
+  chargerDB();
+  switchTab("adherents");
+  renderAll();
+})();
+</script>
+</body>
+</html>
