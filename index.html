@@ -2,6 +2,13 @@
 <!--
   ADHÉRENTS & COTISATIONS DEMO — gestion des adhérents et des cotisations
   d'une association. Version de démonstration : données fictives uniquement.
+  Version 1.1 — 01/12/2026 : accès réservé. Sans connexion, seuls le
+  bandeau et la connexion sont visibles. Directeur : tous les droits, dont
+  la section Équipe (Paramètres) pour créer, modifier ou désactiver des
+  comptes Gestionnaire. Gestionnaire : Adhérents et Cotisations seulement
+  (Paramètres et Données réservés au Directeur). Même principe que
+  BENEVOLES DEMO ; dans la démo, les comptes et leurs codes sont enregistrés
+  dans le navigateur, comme le reste des données fictives.
   Version 1.0 — 01/12/2026 : refonte d'AssoPilot, limitée aux modules
   Adhérents, Cotisations et Tarifs, sur la structure et le design de
   « Bénévoles et Missions » (bandeau, tuiles, onglets-boutons, tableaux
@@ -91,6 +98,22 @@
   .status-line{margin-top:14px;font-size:.85rem;color:rgba(255,255,255,.8);display:flex;align-items:center;gap:8px;}
   .status-dot{width:8px;height:8px;border-radius:50%;background:var(--warm);flex:none;}
   .status-dot.ok{background:var(--success);}
+
+  .admin-row{margin-top:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:rgba(255,255,255,.92);}
+  .link-btn{background:none;border:none;color:var(--accent-deep);font-weight:600;font-size:.85rem;padding:0;text-decoration:underline;}
+  .admin-row .link-btn{color:#fff;font-size:.95rem;}
+  .admin-form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+  .admin-form input{background:rgba(255,255,255,.95);border:1px solid transparent;border-radius:var(--radius-sm);padding:7px 10px;font-size:.85rem;color:var(--ink);}
+  .admin-row .btn-ghost{color:#fff;}
+  .admin-pill{font-size:.78rem;font-weight:700;color:var(--warm-soft-ink);background:var(--warm-soft);border-radius:999px;padding:4px 10px;}
+  .admin-row .error-text{color:#ffd7ce;}
+  .ok-text{color:#dcffe6;font-size:.82rem;}
+  .role-pill{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding:2px 8px;border-radius:999px;background:var(--accent-soft);color:var(--accent-soft-ink);}
+  .role-pill.directeur{background:var(--warm-soft);color:var(--warm-soft-ink);}
+  .list-row-main{display:flex;flex-direction:column;gap:2px;}
+  .list-row-title{font-weight:600;}
+  .list-row-meta{color:var(--ink-soft);font-size:.82rem;}
+  .acces-ferme{max-width:560px;margin:40px auto 0;text-align:center;}
 
   /* Encart « Version de démonstration » sous le bandeau (même présentation
      qu'Événements & Inscriptions DEMO). */
@@ -268,26 +291,31 @@
 
 <div class="hero-wrap">
   <div class="hero-inner">
-    <h1 class="title">Adhérents &amp; Cotisations DEMO 1.0</h1>
+    <h1 class="title">Adhérents &amp; Cotisations DEMO 1.1</h1>
     <p class="subtitle">Tenez à jour la liste des adhérents, enregistrez leurs cotisations et repérez d'un coup d'œil qui n'a pas encore réglé l'année en cours.</p>
     <div class="status-line"><span class="status-dot" id="status-dot"></span><span id="status-text"></span></div>
+    <div class="admin-row" id="admin-row"></div>
   </div>
 </div>
 
 <div class="demo-bandeau">
   <div><strong>VERSION DE DÉMONSTRATION</strong> — données fictives, enregistrées uniquement dans ce navigateur. Rien n'est envoyé sur Internet.</div>
-  <div>Pour essayer : cliquez sur une ligne du tableau pour ouvrir la fiche d'un adhérent, sur « + Enregistrer une cotisation » pour saisir un paiement, ou sur une tuile pour filtrer la liste.</div>
+  <div>Pour essayer : « Connexion gestionnaire / Directeur », <strong>directeur@demo.example</strong>, code <strong>demo1234</strong> (tous les droits) ou <strong>gestionnaire@demo.example</strong>, code <strong>demo1234</strong> (Adhérents et Cotisations seulement).</div>
   <div class="demo-actions"><button type="button" class="btn" data-action="recharger-demo">Remettre les données de démo</button></div>
 </div>
 
 <div class="shell">
+  <div class="card acces-ferme" id="acces-ferme" hidden>
+    <div class="fiche-nom">🔒 Accès réservé</div>
+    <div class="fiche-contact">Les fiches des adhérents contiennent des données personnelles : elles ne sont visibles qu'après connexion d'un Directeur ou d'un Gestionnaire. Utilisez « Connexion gestionnaire / Directeur » dans le bandeau bleu.</div>
+  </div>
   <div class="stats" id="stats"></div>
 
   <div class="tabs" id="tabs-bar" role="tablist" aria-label="Sections">
     <button class="tab" role="tab" data-tab="adherents" aria-selected="true">Adhérents</button>
     <button class="tab" role="tab" data-tab="cotisations" aria-selected="false">Cotisations</button>
-    <button class="tab" role="tab" data-tab="parametres" aria-selected="false">Paramètres</button>
-    <button class="tab" role="tab" data-tab="donnees" aria-selected="false">Données</button>
+    <button class="tab" role="tab" data-tab="parametres" aria-selected="false" hidden>Paramètres</button>
+    <button class="tab" role="tab" data-tab="donnees" aria-selected="false" hidden>Données</button>
   </div>
 
   <section class="panel" id="panel-adherents" role="tabpanel"></section>
@@ -311,7 +339,7 @@
   // Clé propre à la démo : elle ne partage jamais ses données avec une
   // version réelle ouverte dans le même navigateur.
   var CLE_STOCKAGE = "jlapplis-adherents-cotisations-demo";
-  var VERSION_APPLI = "1.0";
+  var VERSION_APPLI = "1.1";
   var MODES_PAIEMENT = ["Espèces","Chèque","Virement"];
   var MODE_COULEUR = {"Espèces":"warm","Chèque":"accent","Virement":"success"};
   var TYPES_PAR_DEFAUT = ["Actif","Bienfaiteur","Honneur"];
@@ -322,8 +350,8 @@
   function baseVide(){
     return {
       config: {nomAsso:"", emailRgpd:""},
-      adherents: [], cotisations: [], tarifs: [],
-      nextId: {adherents:1, cotisations:1, tarifs:1}
+      adherents: [], cotisations: [], tarifs: [], comptes: [],
+      nextId: {adherents:1, cotisations:1, tarifs:1, comptes:1}
     };
   }
 
@@ -335,9 +363,10 @@
     b.adherents = Array.isArray(d.adherents) ? d.adherents : [];
     b.cotisations = Array.isArray(d.cotisations) ? d.cotisations : [];
     b.tarifs = Array.isArray(d.tarifs) ? d.tarifs : [];
+    b.comptes = Array.isArray(d.comptes) ? d.comptes : [];
     // nextId recalculé d'après les identifiants présents (un fichier importé
     // incomplet ne doit jamais faire réutiliser un identifiant existant).
-    ["adherents","cotisations","tarifs"].forEach(function(t){
+    ["adherents","cotisations","tarifs","comptes"].forEach(function(t){
       var max = b[t].reduce(function(m,x){ return Math.max(m, Number(x.id)||0); }, 0);
       var annonce = d.nextId && Number(d.nextId[t]) || 1;
       b.nextId[t] = Math.max(max + 1, annonce);
@@ -350,7 +379,11 @@
     var brut = null;
     try{ brut = localStorage.getItem(CLE_STOCKAGE); }catch(e){ stockageOk = false; }
     if(brut){
-      try{ db = normaliser(JSON.parse(brut)); return; }catch(e){ /* illisible : on repart de la démo */ }
+      try{
+        db = normaliser(JSON.parse(brut));
+        if(!db.comptes.length){ db.comptes = comptesDemo(); db.nextId.comptes = 3; enregistrerDB(true); }
+        return;
+      }catch(e){ /* illisible : on repart de la démo */ }
     }
     db = donneesDemo();
     enregistrerDB(true);
@@ -365,12 +398,38 @@
     if(!sansMarquer) modifieDepuisExport = true;
   }
   window.addEventListener("beforeunload", function(e){
-    if(!modifieDepuisExport) return;
+    if(!modifieDepuisExport || roleActuel() !== "directeur") return;
     e.preventDefault();
     e.returnValue = "";
   });
 
   function genId(t){ return db.nextId[t]++; }
+
+  // Comptes de la démo (codes affichés dans le bandeau jaune).
+  function comptesDemo(){
+    return [
+      {id:1, prenom:"Claire", nom:"Dupont", email:"directeur@demo.example", code:"demo1234", role:"directeur", actif:1},
+      {id:2, prenom:"Marc", nom:"Lefèvre", email:"gestionnaire@demo.example", code:"demo1234", role:"gestionnaire", actif:1}
+    ];
+  }
+
+  // ============================================================
+  // CONNEXION (Directeur / Gestionnaires)
+  // ============================================================
+  // La session (compte connecté) est mémorisée dans ce navigateur jusqu'à
+  // « Se déconnecter », comme dans BENEVOLES DEMO.
+  var CLE_SESSION = CLE_STOCKAGE + "-session";
+  function lireSession(){ try{ return Number(localStorage.getItem(CLE_SESSION)) || null; }catch(e){ return null; } }
+  function ecrireSession(id){ try{ if(id) localStorage.setItem(CLE_SESSION, String(id)); else localStorage.removeItem(CLE_SESSION); }catch(e){} }
+  // Compte connecté, seulement s'il existe encore et qu'il est actif.
+  function moi(){
+    var id = lireSession();
+    if(!id || !db) return null;
+    var c = db.comptes.find(function(x){ return x.id === id; });
+    return c && c.actif == 1 ? c : null;
+  }
+  function roleActuel(){ var c = moi(); return c ? (c.role === "directeur" ? "directeur" : "gestionnaire") : "public"; }
+  function nomCompte(c){ return ((c.prenom||"") + " " + (c.nom||"")).trim(); }
 
   function donneesDemo(){
     var d = baseVide();
@@ -412,7 +471,8 @@
       {id:18,idAdherent:4,annee:y,montant:0,datepaiement:y+"-01-10",mode:"",remarques:"Membre honoraire"},
       {id:19,idAdherent:6,annee:y,montant:50,datepaiement:y+"-02-08",mode:"Virement",remarques:""}
     ];
-    d.nextId = {adherents:9, cotisations:20, tarifs:10};
+    d.comptes = comptesDemo();
+    d.nextId = {adherents:9, cotisations:20, tarifs:10, comptes:3};
     return d;
   }
 
@@ -562,6 +622,30 @@
       : "Stockage du navigateur indisponible : les modifications ne seront pas conservées.";
     document.getElementById("footer").textContent = nomAsso() + " — gestion des adhérents et des cotisations. JLApplis, licence GPL v3.";
     document.title = "Adhérents & Cotisations DEMO — " + nomAsso();
+  }
+
+  var loginOuvert = false, loginErreur = "", loginInfo = "";
+  function renderAdminRow(){
+    var el = document.getElementById("admin-row");
+    var c = moi();
+    if(c){
+      el.innerHTML = '<span class="admin-pill">Connecté : '+escapeHtml(nomCompte(c))+' ('+(c.role === "directeur" ? "Directeur" : "Gestionnaire")+')</span>'
+        + '<button type="button" class="link-btn" data-action="deconnexion">Se déconnecter</button>';
+      return;
+    }
+    if(!loginOuvert){
+      el.innerHTML = '<button type="button" class="link-btn" data-action="ouvrir-login">Connexion gestionnaire / Directeur</button>';
+      return;
+    }
+    el.innerHTML = '<form class="admin-form" id="form-login">'
+      + '<input type="email" name="email" placeholder="Email" autocomplete="username" required>'
+      + '<input type="password" name="code" placeholder="Code secret" autocomplete="current-password" required>'
+      + '<button type="submit" class="btn btn-sm">Se connecter</button>'
+      + '<button type="button" class="btn btn-ghost btn-sm" data-action="annuler-login">Annuler</button>'
+      + '<button type="button" class="link-btn" data-action="code-oublie">Code oublié ?</button>'
+      + (loginErreur ? '<span class="error-text">'+escapeHtml(loginErreur)+'</span>' : '')
+      + (loginInfo ? '<span class="ok-text">'+escapeHtml(loginInfo)+'</span>' : '')
+      + '</form>';
   }
 
   function renderStats(){
@@ -805,7 +889,25 @@
           }).join("")
         + '</tbody></table></div>'
         : '<div class="empty-state">Aucun tarif défini. Les types Actif, Bienfaiteur et Honneur sont proposés par défaut.</div>')
-      + '<div class="form-hint" style="margin-top:10px;">Les types proposés sur les fiches adhérents sont ceux qui ont au moins un tarif. Le montant d\'une nouvelle cotisation est prérempli d\'après le type de l\'adhérent et l\'année. Supprimer un tarif ne modifie ni les fiches ni les cotisations déjà enregistrées.</div>';
+      + '<div class="form-hint" style="margin-top:10px;">Les types proposés sur les fiches adhérents sont ceux qui ont au moins un tarif. Le montant d\'une nouvelle cotisation est prérempli d\'après le type de l\'adhérent et l\'année. Supprimer un tarif ne modifie ni les fiches ni les cotisations déjà enregistrées.</div>'
+      + equipeHtml();
+  }
+
+  function equipeHtml(){
+    var moiC = moi();
+    var comptes = db.comptes.slice().sort(function(a,b){
+      return (a.role === "directeur" ? 0 : 1) - (b.role === "directeur" ? 0 : 1) || cmpTexte(a.nom,b.nom) || cmpTexte(a.prenom,b.prenom);
+    });
+    return '<div class="toolbar" style="margin-top:32px;"><div><h3 style="margin:0;">Équipe</h3><div class="toolbar-meta">Personnes autorisées à se connecter à l\'application</div></div>'
+      + '<button type="button" class="btn btn-primary" data-action="nouveau-compte">+ Ajouter un gestionnaire</button></div>'
+      + (comptes.length ? comptes.map(function(c){
+          return '<div class="list-row"><div class="list-row-main"><span class="list-row-title">'+escapeHtml(nomCompte(c))
+            + (moiC && moiC.id === c.id ? ' <span class="fiche-contact">(vous)</span>' : '') + '</span>'
+            + '<span class="list-row-meta">'+escapeHtml(c.email||"—")+' · '+(c.actif == 1 ? "Actif" : '<span class="badge-inactif">Inactif</span>')+'</span></div>'
+            + '<div style="display:flex;align-items:center;gap:10px;"><span class="role-pill'+(c.role === "directeur" ? " directeur" : "")+'">'+(c.role === "directeur" ? "Directeur" : "Gestionnaire")+'</span>'
+            + '<button type="button" class="btn btn-ghost btn-sm" data-action="ouvrir-compte" data-id="'+c.id+'">Modifier</button></div></div>';
+        }).join("") : '<div class="empty-state">Aucun compte.</div>')
+      + '<div class="form-hint" style="margin-top:10px;">Directeur : tous les droits (Adhérents, Cotisations, Paramètres, Équipe, Données). Gestionnaire : Adhérents et Cotisations seulement. Un compte inactif ne peut plus se connecter. Il reste toujours au moins un Directeur actif.</div>';
   }
 
   // ============================================================
@@ -825,11 +927,11 @@
           + '<button type="button" class="btn" data-action="export-csv-adh">CSV Adhérents</button>'
           + '<button type="button" class="btn" data-action="export-csv-cot">CSV Cotisations</button>')
       + carte("Importer",
-          "<strong>Remplace toutes les données actuelles</strong> par celles d'un fichier JSON exporté avec le bouton ci-dessus (ou par AssoPilot : seuls les adhérents, cotisations, tarifs et paramètres en sont repris).",
+          "<strong>Remplace toutes les données actuelles</strong> par celles d'un fichier JSON exporté avec le bouton ci-dessus (ou par AssoPilot : seuls les adhérents, cotisations, tarifs et paramètres en sont repris). Les comptes de l'Équipe ne sont ni exportés ni importés : ils restent ceux de ce navigateur.",
           '<input type="file" id="import-fichier" accept="application/json,.json" hidden>'
           + '<button type="button" class="btn" data-action="import-json">Importer des données (JSON)</button>', true)
       + carte("Réinitialiser",
-          "Supprime définitivement toutes les données de ce navigateur. Vous pouvez repartir d'une base vide (usage réel) ou recharger les données de démonstration. Pensez à exporter avant.",
+          "Supprime définitivement les adhérents, cotisations, tarifs et paramètres de ce navigateur (les comptes de l'Équipe sont conservés), ou remet toute la démonstration d'origine. Pensez à exporter avant.",
           '<button type="button" class="btn-danger-ghost" data-action="vider-donnees">Vider toutes les données</button>'
           + '<button type="button" class="btn btn-ghost btn-sm" data-action="recharger-demo">Recharger la démonstration</button>', true)
       + (donneesMsg ? '<div class="'+(donneesErreur?"msg-error":"msg-ok")+'" style="margin-top:12px;">'+escapeHtml(donneesMsg)+'</div>' : '');
@@ -843,6 +945,7 @@
   var modAdh = null;   // null ou {id: number|null}
   var modCot = null;   // null ou {id: number|null, adhId: number|null}
   var modTarif = null; // null ou {id: number|null}
+  var modCompte = null; // null ou {id: number|null}
 
   function historiqueCotisationsHtml(a){
     var liste = cotisationsDe(a.id);
@@ -961,6 +1064,40 @@
       + html + '</div></div>';
   }
 
+  function modaleCompteHtml(){
+    var c = modCompte.id ? db.comptes.find(function(x){ return x.id === modCompte.id; }) : null;
+    prefixeChamp = "cpt-f-";
+    var v = c || {prenom:"", nom:"", email:"", role:"gestionnaire", actif:1};
+    var html = '<form class="form" id="form-compte">'
+      + '<div class="field-row">'
+      + champHtml("Prénom","prenom",true,"text",v.prenom,couleurNommee("accent"))
+      + champHtml("Nom","nom",true,"text",v.nom,couleurNommee("accent"))
+      + '</div>'
+      + champHtml("Email (identifiant de connexion)","email",true,"email",v.email,null,' autocomplete="off"')
+      + champHtml(c ? "Nouveau code (laisser vide pour ne pas le changer)" : "Code de connexion (6 caractères minimum)","code",!c,"text","",couleurNommee("warm"),' minlength="6" autocomplete="off"')
+      + '<div class="field-row">'
+      + selectHtml("Rôle","role",[{v:"gestionnaire",t:"Gestionnaire"},{v:"directeur",t:"Directeur (tous les droits)"}],v.role,null,true)
+      + selectHtml("Statut","actif",[{v:"1",t:"Actif"},{v:"0",t:"Inactif (ne peut plus se connecter)"}],String(v.actif == 1 ? 1 : 0),null,true)
+      + '</div>'
+      + '<div class="error-text zone-erreur" style="margin-bottom:8px;"></div>'
+      + '<div class="form-actions"><button type="submit" class="btn btn-primary">💾 Enregistrer</button>'
+      + '<button type="button" class="btn btn-badge badge-neutre" data-action="fermer-compte">Annuler</button>'
+      + (c ? '<button type="button" class="btn btn-badge badge-supprimer btn-sm" data-action="supprimer-compte" data-id="'+c.id+'">Supprimer le compte</button>' : '')
+      + '</div></form>';
+    return '<div class="modal-backdrop"><div class="modal-box etroite">'
+      + '<div class="modal-box-head"><h3>'+(c ? escapeHtml(nomCompte(c)) : "Nouveau compte")+'</h3>'
+      + '<button type="button" class="modal-close" data-action="fermer-compte" aria-label="Fermer">✕</button></div>'
+      + html + '</div></div>';
+  }
+
+  // Au moins un Directeur actif doit toujours rester.
+  function resteUnDirecteurSans(idExclu, nouveauRole, nouvelActif){
+    return db.comptes.some(function(c){
+      if(c.id === idExclu) return nouveauRole === "directeur" && nouvelActif == 1;
+      return c.role === "directeur" && c.actif == 1;
+    });
+  }
+
   // Mise à jour des zones « vivantes » d'une fenêtre déjà ouverte, sans
   // effacer les champs en cours de saisie (même principe que
   // rafraichirModalesOuvertes dans Bénévoles et Missions).
@@ -990,6 +1127,7 @@
     if(modAdh) voulues.push({cle:"adherent:"+(modAdh.id||"nouveau"), html:modaleAdherentHtml});
     if(modCot) voulues.push({cle:"cotisation:"+(modCot.id||"nouvelle:"+(modCot.adhId||"")), html:modaleCotisationHtml});
     if(modTarif) voulues.push({cle:"tarif:"+(modTarif.id||"nouveau"), html:modaleTarifHtml});
+    if(modCompte) voulues.push({cle:"compte:"+(modCompte.id||"nouveau"), html:modaleCompteHtml});
     var existantes = {};
     Array.prototype.forEach.call(racine.children, function(n){ existantes[n.getAttribute("data-cle")] = n; });
     var gardees = {};
@@ -1202,7 +1340,9 @@
         donneesMsg = "Ce fichier ne contient pas d'adhérents et de cotisations : import annulé."; donneesErreur = true; renderAll(); return;
       }
       if(!confirm("Importer « "+fichier.name+" » ?\n\nToutes les données actuelles de ce navigateur seront REMPLACÉES ("+data.adherents.length+" adhérents, "+data.cotisations.length+" cotisations dans le fichier).")) return;
+      var comptesActuels = db.comptes, nextCompte = db.nextId.comptes;
       db = normaliser(data);
+      db.comptes = comptesActuels; db.nextId.comptes = nextCompte; // les comptes ne sont jamais importés
       enregistrerDB();
       resetFiltresAdherents(); resetFiltresCotisations();
       modAdh = modCot = modTarif = null;
@@ -1222,8 +1362,33 @@
     document.querySelectorAll(".tab").forEach(function(b){ b.setAttribute("aria-selected", b.getAttribute("data-tab") === nom ? "true" : "false"); });
     ONGLETS.forEach(function(t){ document.getElementById("panel-"+t).hidden = (t !== nom); });
   }
+  // Onglets autorisés : Gestionnaire = Adhérents + Cotisations ;
+  // Directeur = tout. Visiteur non connecté = rien.
+  function ongletAutorise(nom){
+    var r = roleActuel();
+    if(r === "directeur") return true;
+    if(r === "gestionnaire") return nom === "adherents" || nom === "cotisations";
+    return false;
+  }
   function renderAll(){
+    var r = roleActuel();
     renderHero();
+    renderAdminRow();
+    var ferme = r === "public";
+    document.getElementById("acces-ferme").hidden = !ferme;
+    document.getElementById("stats").hidden = ferme;
+    document.getElementById("tabs-bar").hidden = ferme;
+    document.querySelector('.tab[data-tab="parametres"]').hidden = r !== "directeur";
+    document.querySelector('.tab[data-tab="donnees"]').hidden = r !== "directeur";
+    if(ferme){
+      ONGLETS.forEach(function(t){ document.getElementById("panel-"+t).hidden = true; });
+      modAdh = modCot = modTarif = modCompte = null;
+      renderModal();
+      return;
+    }
+    if(!ongletAutorise(ongletCourant)) ongletCourant = "adherents";
+    if(r !== "directeur"){ modTarif = null; modCompte = null; }
+    switchTab(ongletCourant);
     renderStats();
     if(ongletCourant === "adherents") renderAdherents();
     if(ongletCourant === "cotisations") renderCotisations();
@@ -1234,6 +1399,7 @@
   document.querySelectorAll(".tab").forEach(function(btn){
     btn.addEventListener("click", function(){
       var cible = btn.getAttribute("data-tab");
+      if(!ongletAutorise(cible)) return;
       if(cible === "adherents") resetFiltresAdherents();
       if(cible === "cotisations") resetFiltresCotisations();
       configMsg = ""; donneesMsg = "";
@@ -1250,6 +1416,21 @@
     if(!el) return;
     var action = el.getAttribute("data-action");
     var id = Number(el.getAttribute("data-id"));
+
+    // Connexion / déconnexion (seules actions possibles sans être connecté,
+    // avec « Remettre les données de démo »).
+    if(action === "ouvrir-login"){ loginOuvert = true; loginErreur = ""; loginInfo = ""; renderAdminRow(); var ch = document.querySelector('#form-login input[name="email"]'); if(ch) ch.focus(); return; }
+    if(action === "annuler-login"){ loginOuvert = false; loginErreur = ""; loginInfo = ""; renderAdminRow(); return; }
+    if(action === "code-oublie"){ loginErreur = ""; loginInfo = "Demandez au Directeur de vous attribuer un nouveau code (Paramètres → Équipe)."; renderAdminRow(); return; }
+    if(action === "deconnexion"){
+      ecrireSession(null); loginOuvert = false; loginErreur = ""; loginInfo = "";
+      resetFiltresAdherents(); resetFiltresCotisations(); adhSelection = {}; cotSelection = {};
+      ongletCourant = "adherents"; renderAll(); return;
+    }
+    var roleCourant = roleActuel();
+    if(roleCourant === "public" && action !== "recharger-demo") return;
+    var ACTIONS_DIRECTEUR = ["nouveau-tarif","ouvrir-tarif","fermer-tarif","supprimer-tarif","export-json","export-csv-adh","export-csv-cot","import-json","vider-donnees","nouveau-compte","ouvrir-compte","fermer-compte","supprimer-compte"];
+    if(ACTIONS_DIRECTEUR.indexOf(action) >= 0 && roleCourant !== "directeur"){ alert("Action réservée au Directeur."); return; }
 
     // Cases à cocher dans une ligne cliquable : ne pas ouvrir la fiche.
     if(action === "selectionner-adh" || action === "selectionner-cot" || action === "tout-selectionner-adh" || action === "tout-selectionner-cot"){
@@ -1314,6 +1495,20 @@
       renderAll();
     }
 
+    else if(action === "nouveau-compte"){ modCompte = {id:null}; renderModal(); }
+    else if(action === "ouvrir-compte"){ modCompte = {id:id}; renderModal(); }
+    else if(action === "fermer-compte"){ modCompte = null; renderModal(); }
+    else if(action === "supprimer-compte"){
+      var cs = db.comptes.find(function(x){ return x.id === id; }); if(!cs) return;
+      var moiC = moi();
+      if(moiC && moiC.id === id){ alert("Vous ne pouvez pas supprimer votre propre compte."); return; }
+      if(!resteUnDirecteurSans(id, null, 0)){ alert("Impossible : il doit rester au moins un Directeur actif."); return; }
+      if(!confirm("Supprimer le compte de "+nomCompte(cs)+" ? Cette personne ne pourra plus se connecter.")) return;
+      db.comptes = db.comptes.filter(function(x){ return x.id !== id; });
+      enregistrerDB();
+      modCompte = null;
+      renderAll();
+    }
     else if(action === "nouveau-tarif"){ modTarif = {id:null}; renderModal(); }
     else if(action === "ouvrir-tarif"){ modTarif = {id:id}; renderModal(); }
     else if(action === "fermer-tarif"){ modTarif = null; renderModal(); }
@@ -1333,13 +1528,16 @@
     else if(action === "vider-donnees" || action === "recharger-demo"){
       var demo = action === "recharger-demo";
       if(!confirm(demo
-        ? "Remplacer TOUTES les données de ce navigateur par les données de démonstration ?\n\nAction irréversible : exportez d'abord si besoin."
-        : "Supprimer TOUTES les données de ce navigateur (adhérents, cotisations, tarifs, paramètres) ?\n\nAction irréversible : exportez d'abord si besoin.")) return;
+        ? "Remettre toutes les données fictives d'origine (comptes compris) ? Vous serez déconnecté.\n\nAction irréversible : exportez d'abord si besoin."
+        : "Supprimer TOUTES les données de ce navigateur (adhérents, cotisations, tarifs, paramètres) ?\n\nLes comptes de l'Équipe sont conservés.\n\nAction irréversible : exportez d'abord si besoin.")) return;
       if(!demo && !confirm("Dernière confirmation : vider complètement la base ?")) return;
+      var comptesGardes = db.comptes, nextCompte = db.nextId.comptes;
       db = demo ? donneesDemo() : baseVide();
+      if(!demo){ db.comptes = comptesGardes; db.nextId.comptes = nextCompte; } // les comptes ne sont pas des données
+      else { ecrireSession(null); ongletCourant = "adherents"; }
       enregistrerDB(demo);
       resetFiltresAdherents(); resetFiltresCotisations();
-      modAdh = modCot = modTarif = null;
+      modAdh = modCot = modTarif = modCompte = null;
       donneesMsg = demo ? "Données de démonstration rechargées." : "Toutes les données ont été supprimées.";
       donneesErreur = false;
       renderAll();
@@ -1393,6 +1591,45 @@
 
   document.addEventListener("submit", function(e){
     var f = e.target;
+    if(f.id === "form-login"){
+      e.preventDefault();
+      var em = f.email.value.trim().toLowerCase(), cd = f.code.value;
+      var cpt = db.comptes.find(function(c){ return String(c.email||"").toLowerCase() === em; });
+      if(!cpt || cpt.code !== cd){ loginErreur = "Identifiants incorrects (démo : voir le bandeau jaune)."; loginInfo = ""; renderAdminRow(); return; }
+      if(cpt.actif != 1){ loginErreur = "Ce compte est désactivé. Contactez le Directeur."; loginInfo = ""; renderAdminRow(); return; }
+      ecrireSession(cpt.id); loginOuvert = false; loginErreur = ""; loginInfo = "";
+      ongletCourant = "adherents"; resetFiltresAdherents(); resetFiltresCotisations();
+      renderAll();
+      return;
+    }
+    var roleSoumis = roleActuel();
+    if(roleSoumis === "public"){ e.preventDefault(); renderAll(); return; }
+    if((f.id === "form-tarif" || f.id === "form-config" || f.id === "form-compte") && roleSoumis !== "directeur"){ e.preventDefault(); alert("Action réservée au Directeur."); return; }
+    if(f.id === "form-compte"){
+      e.preventDefault();
+      var oc = { prenom: f.prenom.value.trim(), nom: f.nom.value.trim(), email: f.email.value.trim().toLowerCase(),
+                 role: f.role.value === "directeur" ? "directeur" : "gestionnaire", actif: f.actif.value === "1" ? 1 : 0 };
+      var code = f.code.value;
+      if(!oc.prenom || !oc.nom || !oc.email){ erreurFormulaire(f, "Prénom, nom et email sont obligatoires."); return; }
+      if((!modCompte.id || code) && code.length < 6){ erreurFormulaire(f, "Le code doit contenir au moins 6 caractères."); return; }
+      if(db.comptes.some(function(c){ return c.id !== modCompte.id && String(c.email).toLowerCase() === oc.email; })){ erreurFormulaire(f, "Cet email est déjà utilisé par un autre compte."); return; }
+      var moiC = moi();
+      if(moiC && modCompte.id === moiC.id && (oc.actif != 1 || oc.role !== "directeur")){ erreurFormulaire(f, "Vous ne pouvez pas retirer vos propres droits de Directeur ni désactiver votre compte."); return; }
+      if(!resteUnDirecteurSans(modCompte.id, oc.role, oc.actif)){ erreurFormulaire(f, "Il doit rester au moins un Directeur actif."); return; }
+      if(code) oc.code = code;
+      if(modCompte.id){
+        var ic = db.comptes.findIndex(function(c){ return c.id === modCompte.id; });
+        if(ic < 0){ modCompte = null; renderAll(); return; }
+        db.comptes[ic] = Object.assign({}, db.comptes[ic], oc);
+      } else {
+        oc.id = genId("comptes");
+        db.comptes.push(oc);
+      }
+      enregistrerDB();
+      modCompte = null;
+      renderAll();
+      return;
+    }
     if(f.id === "form-adherent"){
       e.preventDefault();
       var obj = {
@@ -1474,7 +1711,6 @@
   // DÉMARRAGE
   // ============================================================
   chargerDB();
-  switchTab("adherents");
   renderAll();
 })();
 </script>
