@@ -2,6 +2,9 @@
 <!--
   ADHÉRENTS & COTISATIONS DEMO — gestion des adhérents et des cotisations
   d'une association. Version de démonstration : données fictives uniquement.
+  Version 1.2 — 02/12/2026 : bouton « 📘 Fiche de formation » dans le
+  bandeau de démonstration (ouvre fiche_formation.html, placé à côté de
+  index.html, comme dans BENEVOLES DEMO).
   Version 1.1 — 01/12/2026 : accès réservé. Sans connexion, seuls le
   bandeau et la connexion sont visibles. Directeur : tous les droits, dont
   la section Équipe (Paramètres) pour créer, modifier ou désactiver des
@@ -291,7 +294,7 @@
 
 <div class="hero-wrap">
   <div class="hero-inner">
-    <h1 class="title">Adhérents &amp; Cotisations DEMO 1.1</h1>
+    <h1 class="title">Adhérents &amp; Cotisations DEMO 1.2</h1>
     <p class="subtitle">Tenez à jour la liste des adhérents, enregistrez leurs cotisations et repérez d'un coup d'œil qui n'a pas encore réglé l'année en cours.</p>
     <div class="status-line"><span class="status-dot" id="status-dot"></span><span id="status-text"></span></div>
     <div class="admin-row" id="admin-row"></div>
@@ -301,7 +304,7 @@
 <div class="demo-bandeau">
   <div><strong>VERSION DE DÉMONSTRATION</strong> — données fictives, enregistrées uniquement dans ce navigateur. Rien n'est envoyé sur Internet.</div>
   <div>Pour essayer : « Connexion gestionnaire / Directeur », <strong>directeur@demo.example</strong>, code <strong>demo1234</strong> (tous les droits) ou <strong>gestionnaire@demo.example</strong>, code <strong>demo1234</strong> (Adhérents et Cotisations seulement).</div>
-  <div class="demo-actions"><button type="button" class="btn" data-action="recharger-demo">Remettre les données de démo</button></div>
+  <div class="demo-actions"><button type="button" class="btn" data-action="recharger-demo">Remettre les données de démo</button><a class="btn" href="fiche_formation.html" target="_blank" rel="noopener" style="text-decoration:none;">📘 Fiche de formation</a></div>
 </div>
 
 <div class="shell">
@@ -339,7 +342,7 @@
   // Clé propre à la démo : elle ne partage jamais ses données avec une
   // version réelle ouverte dans le même navigateur.
   var CLE_STOCKAGE = "jlapplis-adherents-cotisations-demo";
-  var VERSION_APPLI = "1.1";
+  var VERSION_APPLI = "1.2";
   var MODES_PAIEMENT = ["Espèces","Chèque","Virement"];
   var MODE_COULEUR = {"Espèces":"warm","Chèque":"accent","Virement":"success"};
   var TYPES_PAR_DEFAUT = ["Actif","Bienfaiteur","Honneur"];
